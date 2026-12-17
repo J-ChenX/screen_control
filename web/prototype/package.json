@@ -1,0 +1,8 @@
+{
+  "name": "screen-control-next-prototype",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.32.1",
+  "scripts": {"build": "rspack build", "typecheck": "tsc --noEmit"},
+  "devDependencies": {"@rspack/core":"2.3.4","@rspack/cli":"2.3.4","@types/node":"24.10.1","typescript":"5.9.3"}
+}

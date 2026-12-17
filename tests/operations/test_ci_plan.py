@@ -19,29 +19,33 @@ class CIPlanTests(unittest.TestCase):
         self.assertTrue(plan["codeql_matrix"]["include"])
 
     def test_frontend_and_backend_changes_have_independent_checks(self):
-        web = MODULE.select("pull_request", ["web/src/app/App.tsx", "web/src/styles.css"])
+        web = MODULE.select("pull_request", ["bridge/web/src/app/App.tsx", "bridge/web/src/styles.css"])
         self.assertEqual([key for key in MODULE.MODULES if web[key]], ["web"])
         self.assertEqual(web["languages"], ["javascript-typescript"])
-        go = MODULE.select("pull_request", ["internal/g0files/worker.go"])
+        go = MODULE.select("pull_request", ["bridge/internal/g0files/worker.go"])
         self.assertEqual([key for key in MODULE.MODULES if go[key]], ["go"])
         self.assertEqual(go["languages"], ["go"])
 
-    def test_lock_changes_also_validate_hash_bindings(self):
-        for path, module in [("web/pnpm-lock.yaml", "web"), ("go.mod", "go"), ("Cargo.lock", "native")]:
+    def test_locks_and_shared_assets_select_consumers(self):
+        for path, expected in [
+            ("bridge/web/pnpm-lock.yaml", {"web"}), ("bridge/go.mod", {"go"}),
+            ("web/prototype/pnpm-lock.yaml", {"web"}), ("Cargo.lock", {"native"}),
+            ("deploy/network/probe.patch", {"go", "operations"}),
+            ("deploy/wayland-portal/clipboard.go", {"go", "operations"}),
+            ("web/viewer.html", {"web", "native"}), ("web/workbench.js", {"web", "native"}),
+            ("media/windows.py", {"native", "operations"}),
+            ("deploy/direct-files/useDirectCopy.ts", {"web", "operations"}),
+            ("deploy/direct-files/endpoint.go", {"web", "go", "operations"}),
+            ("tests/file-reconnect.cjs", {"web", "operations"}),
+        ]:
             with self.subTest(path=path):
                 plan = MODULE.select("pull_request", [path])
-                self.assertTrue(plan[module])
-                self.assertTrue(plan["operations"])
+                self.assertEqual({key for key in MODULE.MODULES if plan[key]}, expected)
 
-    def test_python_browser_harness_selects_both_web_and_python(self):
-        plan = MODULE.select("pull_request", ["tests/browser/gateway_smoke.py"])
-        self.assertTrue(plan["web"])
-        self.assertEqual(plan["languages"], ["javascript-typescript", "python"])
-
-    def test_native_keeps_cross_platform_checks_without_unrelated_scans(self):
-        plan = MODULE.select("pull_request", ["native/protocol-ffi/src/lib.rs", "tests/native/websocket_abi.c"])
-        self.assertEqual([key for key in MODULE.MODULES if plan[key]], ["native"])
-        self.assertFalse(plan["codeql"])
+    def test_languages_follow_embedded_sources(self):
+        plan = MODULE.select("pull_request", ["media/x11.py", "web/workbench.js"])
+        self.assertEqual(plan["languages"], ["javascript-typescript", "python", "rust"])
+        self.assertTrue(plan["codeql"])
 
     def test_unknown_scope_and_shared_controls_select_all(self):
         for paths in [None, ["unknown/build.cfg"], [".github/workflows/ci.yml"], ["ops/ci/plan.py"]]:
@@ -79,7 +83,7 @@ class CIPlanTests(unittest.TestCase):
             self.assertIsNone(MODULE.changed_paths(root, "push", "0" * 40, base))
             self.assertIsNone(MODULE.changed_paths(root, "pull_request", "f" * 40, base))
 
-    def test_native_patch_whitespace_is_preserved_without_exempting_source(self):
+    def test_probe_patch_whitespace_is_preserved_without_exempting_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
 
@@ -94,7 +98,7 @@ class CIPlanTests(unittest.TestCase):
             git("add", ".")
             git("commit", "-qm", "属性夹具")
             base = git("rev-parse", "HEAD")
-            relative = "deploy/g0/meshagent/rust-native/linux-adaptive-desktop.patch"
+            relative = "deploy/network/probe.patch"
             patch = root / relative
             patch.parent.mkdir(parents=True)
             original = (ROOT / relative).read_bytes()
@@ -105,10 +109,10 @@ class CIPlanTests(unittest.TestCase):
             for event in ["pull_request", "push"]:
                 self.assertEqual(MODULE.changed_paths(root, event, base, head), [relative])
             self.assertEqual(patch.read_bytes(), original)
-            self.assertTrue(MODULE.select("pull_request", [relative])["native"])
+            self.assertTrue(MODULE.select("pull_request", [relative])["go"])
 
             # 同目录头文件、普通源码及范围外补丁仍拒绝行尾空白和空格后制表符。
-            for relative in ["deploy/g0/meshagent/rust-native/example.h", "web/source.ts", "other.patch"]:
+            for relative in ["deploy/network/example.go", "web/source.ts", "other.patch"]:
                 with self.subTest(path=relative):
                     base = git("rev-parse", "HEAD")
                     source = root / relative

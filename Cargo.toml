@@ -1,14 +1,25 @@
 [workspace]
-members = ["native/protocol-core", "native/protocol-ffi"]
+members = ["."]
 resolver = "3"
 
-[workspace.package]
+[package]
+name = "screen-control-next"
+version = "0.1.0"
 edition = "2024"
-rust-version = "1.98"
+publish = false
+description = "Browser-based remote desktop agent for private Screen Control deployments"
+repository = "https://github.com/J-ChenX/screen_control"
 license = "MIT"
 
-[profile.release]
-lto = "thin"
-codegen-units = 1
-panic = "abort"
-overflow-checks = true
+[dependencies]
+axum = "0.8"
+futures-util = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time", "sync", "process", "signal"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+reis = { version = "0.7.1", features = ["tokio"] }
+rustix = { version = "1", features = ["time"] }

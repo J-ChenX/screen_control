@@ -1,0 +1,11 @@
+[Unit]
+Description=Screen Control Next network %i
+After=screen-control-next-fleet.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/screen-control-next/network.env
+Environment=SCREEN_CONTROL_NETWORK_RECOVERY_CONFIG=%h/.config/screen-control/network-recovery.json
+ExecStart=/usr/bin/python3 %h/.local/libexec/screen-control-next-network.py %i
+TimeoutStartSec=240
+UMask=0077

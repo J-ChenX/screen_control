@@ -1,0 +1,8 @@
+[Unit]
+Description=Verify outstanding network recovery transactions
+[Timer]
+OnCalendar=*-*-* *:*:35
+AccuracySec=1s
+Unit=screen-control-next-network@verify.service
+[Install]
+WantedBy=timers.target

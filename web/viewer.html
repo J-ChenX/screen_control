@@ -1,0 +1,64 @@
+<section id="viewer" aria-label="远程桌面" hidden>
+  <header class="command">
+    <div class="viewer-left">
+      <a class="viewer-btn viewer-back" id="viewer-back" href="{{files_base}}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+        <span>返回</span>
+      </a>
+      <strong class="viewer-host">{{host}}</strong>
+      <span class="viewer-status" role="status">等待连接</span>
+      <span class="viewer-meta">{{platform}}<span id="stream-info"></span></span>
+    </div>
+    <div class="viewer-right">
+      <div class="zoom-control" aria-label="画面缩放">
+        <button type="button" class="viewer-btn viewer-icon-btn" id="zoom-out" title="缩小画面" aria-label="缩小画面">−</button>
+        <input type="range" id="zoom-slider" min="50" max="200" step="1" value="100" aria-label="缩放比例" title="100% 时，一个远端像素对应一个本地屏幕像素">
+        <span id="zoom-value" class="zoom-value">—</span>
+        <button type="button" class="viewer-btn viewer-icon-btn" id="zoom-in" title="放大画面" aria-label="放大画面">+</button>
+        <button type="button" class="viewer-btn" id="fit-btn" title="切换到原始尺寸（100%）">原始</button>
+      </div>
+      <div class="viewer-telemetry" aria-label="连接与会话信息">
+        <span id="transport-info" aria-label="媒体链路统计"></span>
+      </div>
+      <div class="commands">
+        <button type="button" class="viewer-btn" id="tool-toggle" aria-controls="tools" aria-expanded="false">
+          <span>工具</span>
+          <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <a class="viewer-btn legacy" href="{{files_base}}devices/{{device_id}}/files" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+          <span>文件传输</span>
+        </a>
+        <button type="button" class="viewer-btn" id="switch-monitor" hidden disabled>切换屏幕</button>
+        <button type="button" class="viewer-btn" id="smooth-mode" aria-pressed="false" title="降低视频码率，保持原始分辨率并优先保证帧率" disabled>流畅模式</button>
+        <button type="button" class="viewer-btn" id="fullscreen">
+          <span class="btn-label">进入全屏</span>
+        </button>
+        <button type="button" class="viewer-btn" id="stop" disabled>结束控屏</button>
+      </div>
+    </div>
+  </header>
+  <div id="tools" hidden>
+    <div class="shortcut-strip" role="group" aria-label="发送系统快捷键">
+      <button type="button" data-shortcut="Escape" title="向远程桌面发送 Esc">Esc</button>
+      <button type="button" data-shortcut="MetaLeft" title="向远程桌面发送 Super / Win 键">Super</button>
+      <button type="button" data-shortcut="ControlLeft+KeyC" title="发送 Ctrl+C">Ctrl+C</button>
+      <button type="button" data-shortcut="ControlLeft+KeyV" title="发送 Ctrl+V">Ctrl+V</button>
+      <button type="button" id="release-keys" title="释放所有远程按住的按键与鼠标">释放按键</button>
+    </div>
+    <button type="button" class="viewer-btn" id="type-button" aria-expanded="false" aria-controls="mobile-keys">触屏键盘</button>
+    <a class="viewer-btn legacy tools-files-link" href="{{files_base}}devices/{{device_id}}/files" target="_blank" rel="noopener noreferrer">文件传输 ↗</a>
+    <div id="mobile-keys" hidden>
+      <label for="letters">发送小写字母或数字</label>
+      <input id="letters" inputmode="text" autocapitalize="none" autocomplete="off" spellcheck="false">
+    </div>
+  </div>
+  <div id="stage">
+    <div class="stage-connecting" aria-hidden="true">
+      <span class="stage-spinner"></span>
+      <span>正在建立 WebRTC 视频通道…</span>
+    </div>
+    <span id="viewer-message" role="alert"></span>
+    <video tabindex="0" muted autoplay playsinline aria-label="实时桌面，支持键盘组合键、左右键、拖动与滚轮"></video>
+  </div>
+</section>

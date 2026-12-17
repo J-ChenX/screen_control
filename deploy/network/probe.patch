@@ -1,0 +1,101 @@
+--- a/internal/g0network/probe.go
++++ b/internal/g0network/probe.go
+@@ -100,18 +100,7 @@
+ 				return
+ 			}
+ 			for n := 0; n < 5 && ctx.Err() == nil; n++ {
+-				pingCtx, cancel := context.WithTimeout(ctx, 1200*time.Millisecond)
+-				p, pingErr := client.Ping(pingCtx, peer.TailscaleIPs[0], tailcfg.PingDisco)
+-				if pingErr == nil && p != nil && p.Err == "" {
+-					// 路径发现响应不经过 WireGuard 数据通道，必须同时确认加密连接可达。
+-					data, dataErr := client.Ping(pingCtx, peer.TailscaleIPs[0], tailcfg.PingTSMP)
+-					if dataErr != nil {
+-						pingErr = dataErr
+-					} else if data == nil || data.Err != "" {
+-						pingErr = errors.New("加密数据通道未确认")
+-					}
+-				}
+-				cancel()
++				p, pingErr := verifiedPing(ctx, client, peer.TailscaleIPs[0])
+ 				result.Attempts++
+ 				previous := result.Path
+ 				result.Path, result.IPVersion, result.RTTMs = "unavailable", 0, nil
+@@ -167,7 +156,7 @@
+ 	if ip.Is4() {
+ 		ipVersion = 4
+ 	}
+-	if ip.IsPrivate() || ip.IsLinkLocalUnicast() {
++	if ip.IsPrivate() || ip.IsLinkLocalUnicast() || localIPv6Peer(ip) {
+ 		return "lan", ipVersion
+ 	}
+ 	return "internet", ipVersion
+--- a/cmd/screen-control-network-probe/main.go
++++ b/cmd/screen-control-network-probe/main.go
+@@ -6,7 +6,6 @@
+ 	"encoding/json"
+ 	"io"
+ 	"os"
+-	"time"
+ 
+ 	"screencontrol.local/screen-control/internal/g0network"
+ )
+@@ -18,7 +17,7 @@
+ 	if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF || request.Validate() != nil {
+ 		os.Exit(1)
+ 	}
+-	ctx, cancel := context.WithTimeout(context.Background(), 9*time.Second)
++	ctx, cancel := context.WithTimeout(context.Background(), g0network.ProbeTimeout)
+ 	defer cancel()
+ 	out, err := g0network.Probe(ctx, request)
+ 	if err != nil {
+--- a/internal/g0bridge/network.go
++++ b/internal/g0bridge/network.go
+@@ -118,7 +118,8 @@
+ }
+ 
+ func (t *NetworkTester) run() {
+-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
++	// 四个源并行。给慢中继上的 SSH 握手、认证和结果回传保留时间。
++	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+ 	defer cancel()
+ 	var wg sync.WaitGroup
+ 	for source := range t.nodes {
+@@ -201,8 +202,12 @@
+ func (b *limitedNetworkOutput) Read(p []byte) (int, error) { return b.buffer.Read(p) }
+ 
+ func networkSSHArgs(target, command string) []string {
++	return networkSSHOptions(target, command, "3", "3")
++}
++
++func networkSSHOptions(target, command, connect, alive string) []string {
+ 	// 显式覆盖用户 SSH 配置，禁止隐式 ProxyJump 和 ProxyCommand 跳板。
+-	return []string{"-T", "-o", "ProxyJump=none", "-o", "ProxyCommand=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ConnectTimeout=3", "-o", "ConnectionAttempts=1", "-o", "ServerAliveInterval=3", "-o", "ServerAliveCountMax=2", "--", target, command}
++	return []string{"-T", "-o", "ProxyJump=none", "-o", "ProxyCommand=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no", "-o", "ConnectTimeout=" + connect, "-o", "ConnectionAttempts=1", "-o", "ServerAliveInterval=" + alive, "-o", "ServerAliveCountMax=2", "--", target, command}
+ }
+ 
+ func (t *NetworkTester) runSource(ctx context.Context, source string) ([]g0network.Result, error) {
+@@ -211,7 +216,7 @@
+ 	status, err := new(local.Client).StatusWithoutPeers(statusCtx)
+ 	cancel()
+ 	if err == nil && status != nil && status.Self != nil && status.Self.ID == t.nodes[source] {
+-		probeCtx, stop := context.WithTimeout(ctx, 9*time.Second)
++		probeCtx, stop := context.WithTimeout(ctx, g0network.ProbeTimeout)
+ 		defer stop()
+ 		out, err := g0network.Probe(probeCtx, request)
+ 		return out.Results, err
+@@ -220,11 +225,11 @@
+ 	if target == "" {
+ 		return nil, errors.New("未配置探针入口")
+ 	}
+-	command := `exec "$HOME/.local/lib/screen-control-network-probe/current/screen-control-network-probe"`
++	command := `exec "$HOME/.local/lib/screen-control-next-network-probe/current/screen-control-network-probe"`
+ 	if source == "jiang-chenx" {
+-		command = `"%USERPROFILE%\.local\lib\screen-control-network-probe\current\screen-control-network-probe.exe"`
+-	}
+-	args := networkSSHArgs(target, command)
++		command = `"%USERPROFILE%\.local\lib\screen-control-next-network-probe\current\screen-control-network-probe.exe"`
++	}
++	args := networkSSHOptions(target, command, "15", "10")
+ 	input, _ := json.Marshal(request)
+ 	cmd := exec.CommandContext(ctx, "ssh", args...)
+ 	cmd.Stdin = bytes.NewReader(input)

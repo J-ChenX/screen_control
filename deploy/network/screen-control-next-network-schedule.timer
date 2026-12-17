@@ -1,0 +1,8 @@
+[Unit]
+Description=Check registered device paths every five minutes
+[Timer]
+OnCalendar=*-*-* *:00/5:00
+AccuracySec=1s
+Unit=screen-control-next-network@schedule.service
+[Install]
+WantedBy=timers.target

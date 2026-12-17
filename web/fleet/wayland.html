@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN" data-live="true" data-portal-target="{{device_id}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d2026">
+<title>{{host}} · 远程桌面</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/workbench.css">
+<script defer src="/workbench.js"></script>
+</head>
+<body class="portal-viewer-body">
+{{viewer}}
+<div class="portal-overlay" id="portal-overlay">
+  <form class="portal-prompt">
+    <p class="portal-prompt-title">{{host}} · {{display_backend}}</p>
+    <p class="portal-prompt-desc">{{session_description}}</p>
+    <p id="notice" class="portal-notice" role="alert"></p>
+    <button id="start" class="portal-connect-btn">连接桌面</button>
+    <div class="portal-compat">{{compat_link}}</div>
+  </form>
+</div>
+</body>
+</html>

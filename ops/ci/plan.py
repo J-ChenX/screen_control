@@ -13,11 +13,9 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = ("go", "web", "native", "operations")
-LANGUAGES = ("go", "javascript-typescript", "python", "actions")
-SHARED = {".mise.toml", "Makefile", "ops/ci/plan.py", "tests/operations/test_ci_plan.py"}
-LOCK_INPUTS = {"go.mod", "go.sum", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml",
-               "native/protocol-core/Cargo.toml", "native/protocol-ffi/Cargo.toml",
-               "web/package.json", "web/pnpm-lock.yaml", "web/pnpm-workspace.yaml"}
+LANGUAGES = ("go", "javascript-typescript", "python", "rust", "actions")
+SHARED = {".mise.toml", "Makefile", "deploy/build-next.sh", "ops/ci/plan.py",
+          "tests/operations/test_ci_plan.py", ".github/dependabot.yml"}
 SHA = re.compile(r"[0-9a-f]{40,64}\Z")
 LINK = re.compile(r"!?\[[^\]\n]*\]\(([^\s)]+)(?:\s+\"[^\"]*\")?\)")
 
@@ -53,32 +51,31 @@ def select(event: str, paths: list[str] | None) -> dict:
         if path in SHARED or path.startswith(".github/workflows/"):
             full = True
             continue
-        known = False
-        if path.startswith(("cmd/", "internal/")) or path in {"go.mod", "go.sum"}:
-            modules.add("go")
-            languages.add("go")
-            known = True
-        if path.startswith(("web/", "tests/browser/")):
-            modules.add("web")
-            languages.add("javascript-typescript")
-            known = True
-        if path.startswith(("native/", "tests/native/", "deploy/g0/meshagent/rust-native/")) or path in {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml"}:
-            modules.add("native")
-            known = True
-        if path.startswith(("ops/", "deploy/", "tests/operations/")) or path in {".env.example", ".gitignore", ".gitattributes", ".editorconfig"}:
-            modules.add("operations")
-            known = True
-        if path in LOCK_INPUTS or path.startswith("deploy/releases/current/"):
-            modules.add("operations")
+        affected = set()
+        if path.startswith(("bridge/cmd/", "bridge/internal/")) or path in {"bridge/go.mod", "bridge/go.sum"}:
+            affected.add("go")
+        if path.startswith("deploy/") and path.endswith((".go", ".patch", "/wayland-portal/build.sh")):
+            affected.add("go")
+        if (path.startswith(("web/", "bridge/web/", "deploy/direct-files/")) or
+                path.endswith(".cjs") or path == "deploy/build-fleet.sh"):
+            affected.add("web")
+        if (path.startswith(("src/", "media/", "lab/")) or
+                path in {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml"} or
+                path.startswith("web/") and not path.startswith(("web/prototype/", "web/fleet/"))):
+            affected.add("native")
+        if path.startswith(("deploy/", "ops/", "tools/", "lab/", "media/", "tests/")):
+            affected.add("operations")
+        if not affected:
+            full = True
+        modules.update(affected)
         if path.endswith(".py"):
             languages.add("python")
-        if path.endswith((".js", ".mjs", ".cjs", ".ts", ".tsx")):
-            languages.add("javascript-typescript")
-        if not known:
-            full = True
     if full:
         modules.update(MODULES)
         languages.update(LANGUAGES)
+    for key, language in (("go", "go"), ("web", "javascript-typescript"), ("native", "rust")):
+        if key in modules:
+            languages.add(language)
     ordered = [language for language in LANGUAGES if language in languages]
     matrix = [{"language": language, "build-mode": "manual" if language == "go" else "none"}
               for language in ordered]
@@ -115,7 +112,9 @@ def check_documents(root: Path, paths: list[str]) -> None:
 def main() -> int:
     event = os.environ.get("CI_EVENT", "workflow_dispatch")
     paths = changed_paths(ROOT, event, os.environ.get("BASE_SHA", ""), os.environ.get("HEAD_SHA", ""))
-    check_documents(ROOT, paths or [])
+    # Check inbound links too, including those in unchanged documents.
+    documents = subprocess.check_output(["git", "ls-files", "-z", "*.md"], cwd=ROOT)
+    check_documents(ROOT, [os.fsdecode(p) for p in documents.split(b"\0") if p])
     plan = select(event, paths)
     print(json.dumps(plan, ensure_ascii=False, indent=2))
     if output := os.environ.get("GITHUB_OUTPUT"):

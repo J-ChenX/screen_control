@@ -4,7 +4,7 @@ title: "[建议] "
 body:
   - type: markdown
     attributes:
-      value: "先查看 [路线图](https://github.com/J-ChenX/screen_control/blob/main/docs/ROADMAP.md)。当前为 G0 桥接，请区分已有实现与生产规划。"
+      value: "先查看 [当前功能](https://github.com/J-ChenX/screen_control#readme)，请说明建议涉及原生桌面、四机门户还是离线原型。"
   - type: textarea
     id: problem
     attributes:

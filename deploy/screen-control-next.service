@@ -1,0 +1,18 @@
+[Unit]
+Description=Screen Control Next desktop
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/libexec/screen-control-next
+Environment=PATH=/usr/bin:/bin
+Environment=SCREEN_CONTROL_NEXT_ADMIN_FILE=%h/.config/screen-control-next/operator
+EnvironmentFile=%h/.config/screen-control-next/service.env
+EnvironmentFile=-%h/.config/screen-control-next/x11-media.env
+UMask=0077
+NoNewPrivileges=yes
+KillMode=mixed
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

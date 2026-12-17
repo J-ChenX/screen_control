@@ -1,0 +1,78 @@
+{
+  "page_id": "index",
+  "stage_id": "M1",
+  "route_path": "/",
+  "title": "设备工作台",
+  "role": "远控操作员工作区",
+  "platform": "desktop",
+  "split_reason": "single_page_entry",
+  "navigation": {
+    "targets": [
+      {
+        "target_type": "section",
+        "owner_page_id": "index",
+        "section_id": "devices"
+      },
+      {
+        "target_type": "section",
+        "owner_page_id": "index",
+        "section_id": "desktop"
+      },
+      {
+        "target_type": "section",
+        "owner_page_id": "index",
+        "section_id": "files"
+      },
+      {
+        "target_type": "section",
+        "owner_page_id": "index",
+        "section_id": "clipboard"
+      },
+      {
+        "target_type": "section",
+        "owner_page_id": "index",
+        "section_id": "comparison"
+      },
+      {
+        "target_type": "section",
+        "owner_page_id": "index",
+        "section_id": "diagnostics"
+      }
+    ]
+  },
+  "sections": [
+    {
+      "section_id": "devices",
+      "title": "设备工作台"
+    },
+    {
+      "section_id": "desktop",
+      "title": "远程桌面"
+    },
+    {
+      "section_id": "files",
+      "title": "文件传输"
+    },
+    {
+      "section_id": "clipboard",
+      "title": "剪贴板"
+    },
+    {
+      "section_id": "comparison",
+      "title": "版本对照"
+    },
+    {
+      "section_id": "diagnostics",
+      "title": "连接诊断"
+    }
+  ],
+  "responsive": "连接首页保留设备列表，窄屏将状态和操作换行。控屏页默认全屏，手机横屏完整显示桌面。文件页双栏显示发送与接收目录。",
+  "functionality_hint": "三个主视图分别处理设备连接、控屏和文件传输。首页就地展开 SSH、直连记录和版本对照，文件页按需展开剪贴板。",
+  "visual_hint": "浅灰设备工作台，控屏默认进入沉浸视图，浏览器允许时进入原生全屏，工具栏按需展开，按比例展示带壁纸和输入便笺的 GNOME 模拟桌面。",
+  "user_intent": "从已登记电脑中选择目标，确认输入是否生效，结束会话并核对释放状态。",
+  "not_owned": [
+    "远程设备操作",
+    "系统剪贴板",
+    "真实文件写入"
+  ]
+}

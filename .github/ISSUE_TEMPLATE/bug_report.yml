@@ -28,7 +28,8 @@ body:
         - 门户与设备身份
         - 远程桌面
         - 文件管理与传输
-        - 手机控制端
+        - 网络检测与恢复
+        - 离线原型
         - 剪贴板
         - 安装、配置或网关
         - 测试与 CI
@@ -39,7 +40,7 @@ body:
     id: environment
     attributes:
       label: 运行环境
-      description: 填写系统、浏览器、来源/目标角色，以及开发入口、统一套件或 HTTPS 网关；不要填写真实地址。
+      description: 填写系统、浏览器、来源/目标角色，以及原生桌面、四机门户或离线原型；不要填写真实地址。
     validations:
       required: true
   - type: textarea

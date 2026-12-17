@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN" data-live="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2f4f5">
+<title>设备工作台 · Screen Control Next</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/workbench.css">
+<link rel="stylesheet" href="/fleet.css">
+<script defer src="/fleet.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="brand" href="/">
+      <img src="/logo.svg" alt="" width="28" height="28">
+      <span class="brand-name"><strong>Screen Control</strong><span>Next</span></span>
+    </a>
+    <nav class="header-nav" aria-label="工作台">
+      <a class="header-link" href="/" aria-current="page">设备</a>
+      <a class="header-link" href="/clipboard.html">剪贴板</a>
+      <span class="header-divider"></span>
+      <span class="status-indicator mobile-hide" id="health">正在连接</span>
+    </nav>
+  </div>
+</header>
+<main class="workspace-main fleet-main">
+  <div class="workspace-head">
+    <div>
+      <h1>设备工作台</h1>
+      <p class="intro" id="source">正在核对当前设备身份…</p>
+    </div>
+    <div class="workspace-meta">
+      <span id="summary"></span>
+    </div>
+  </div>
+  <div class="fleet-grid">
+    <section class="panel devices-panel" aria-labelledby="devices-title">
+      <div class="panel-head">
+        <h2 id="devices-title">登记设备</h2>
+        <span class="panel-sub">选择在线电脑打开桌面或传输文件</span>
+      </div>
+      <div id="list" class="device-list" aria-label="设备列表"></div>
+    </section>
+    <section class="panel connection-panel" id="network" aria-labelledby="network-title">
+      <div class="panel-head">
+        <div class="network-heading">
+          <h2 id="network-title">直连测试</h2>
+          <span class="panel-sub">每 5 分钟自动检测</span>
+        </div>
+        <button type="button" id="run-network" class="run-network-btn" disabled>开始测试</button>
+      </div>
+      <div class="network-toolbar">
+        <p id="network-status" role="status">检查四台设备之间的路径和往返延迟。</p>
+        <div class="network-controls" id="network-controls" hidden>
+          <span class="network-summary" id="network-summary"></span>
+          <div class="segmented" role="group" aria-label="筛选设备对">
+            <button type="button" data-scope="all" aria-pressed="true">全部</button>
+            <button type="button" data-scope="local" aria-pressed="false">仅本机</button>
+          </div>
+        </div>
+      </div>
+      <div id="network-results" class="network-results">
+        <p class="network-empty">等待读取最近一轮直连检测结果…</p>
+      </div>
+    </section>
+  </div>
+</main>
+<template id="row">
+  <article class="row">
+    <div class="device-main">
+      <span class="device-glyph" aria-hidden="true"></span>
+      <div class="device-info">
+        <div class="device-title-line">
+          <h3></h3>
+          <span class="status-indicator state"></span>
+        </div>
+        <p class="meta"></p>
+      </div>
+    </div>
+    <div class="actions">
+      <a class="open">打开桌面</a>
+      <a class="files-link">文件</a>
+    </div>
+  </article>
+</template>
+</body>
+</html>

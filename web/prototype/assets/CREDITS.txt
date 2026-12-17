@@ -1,0 +1,4 @@
+desktop-wallpaper.webp — DSC2943 by kcpru.
+Resized and encoded as WebP from Ubuntu's ubuntu-wallpapers-jammy package.
+License: Creative Commons Attribution-ShareAlike 4.0 International
+https://creativecommons.org/licenses/by-sa/4.0/

@@ -1,0 +1,466 @@
+/* Four-machine fleet workbench styles (layered over workbench.css) */
+
+.site-header-inner,
+.fleet-main {
+  width: min(100%, 960px);
+}
+
+.fleet-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Registered devices list */
+.device-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 24px;
+  background: var(--surface);
+  transition: background-color var(--dur) var(--ease-out);
+}
+
+.row + .row {
+  border-top: 1px solid var(--line-subtle);
+}
+
+.row:hover {
+  background: var(--surface-hover);
+}
+
+.row[data-local="true"] {
+  background: var(--surface-subtle);
+}
+
+.row[data-local="true"] .device-glyph {
+  background: #e6ecef;
+  color: var(--muted);
+}
+
+.row[data-highlight="true"] {
+  background: var(--accent-soft);
+}
+
+.device-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.device-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.device-title-line {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.row h3 {
+  font-size: var(--text-heading);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+
+.meta {
+  margin-top: 3px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.meta-path {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.meta-path[data-tone="direct"] {
+  color: var(--good-ink);
+}
+
+.meta-path[data-tone="warning"] {
+  color: var(--warn-ink);
+}
+
+.meta-path[data-tone="neutral"] {
+  color: var(--muted);
+}
+
+.meta-path[data-tone="offline"] {
+  color: var(--error-ink);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  transition: background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out), transform var(--dur) var(--ease-out);
+}
+
+.actions a[href]:hover {
+  background: var(--surface-subtle);
+  border-color: #bcc8cc;
+  color: var(--ink);
+}
+
+.actions a[href]:active {
+  transform: translateY(1px);
+}
+
+.actions .open {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.actions .open[href]:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: #ffffff;
+}
+
+.actions a[aria-disabled="true"] {
+  background: transparent;
+  color: #7c8d93;
+  border-color: var(--line-subtle);
+  cursor: default;
+}
+
+.row[data-local="true"] .files-link {
+  display: none;
+}
+
+.row[data-local="true"] .actions .open {
+  border-color: transparent;
+  padding-inline: 4px;
+  min-height: 28px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* Direct connection mesh panel */
+.network-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.run-network-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color var(--dur) var(--ease-out), border-color var(--dur) var(--ease-out), opacity var(--dur) var(--ease-out);
+}
+
+.run-network-btn:hover:enabled {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.network-toolbar {
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  flex-wrap: wrap;
+}
+
+#network-status {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.network-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.network-summary {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Connected segmented control (non-button-wall filter) */
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.segmented button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 6px;
+  transition: background-color var(--dur) var(--ease-out), color var(--dur) var(--ease-out);
+}
+
+.segmented button:hover {
+  color: var(--ink);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(17, 28, 32, 0.08);
+}
+
+.network-results {
+  overflow-x: auto;
+}
+
+.network-empty {
+  padding: 28px 24px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+#network table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+#network th {
+  padding: 10px 24px;
+  text-align: left;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+#network th:nth-child(2),
+#network td:nth-child(2) {
+  padding-inline: 10px;
+}
+
+#network th:last-child,
+#network td:last-child {
+  text-align: right;
+  padding-left: 10px;
+}
+
+#network td {
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line-subtle);
+  color: var(--ink);
+  transition: background-color var(--dur) var(--ease-out);
+}
+
+#network tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+#network tbody tr:hover td,
+#network tbody tr[data-highlight="true"] td {
+  background: var(--accent-soft);
+}
+
+.pair-label {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pair-label strong {
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.pair-sep {
+  color: var(--muted);
+  padding-inline: 4px;
+}
+
+.latency-cell {
+  color: var(--ink-secondary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+/* Genuine semantic status cell inside mesh telemetry table */
+.path-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.path-state::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.path-state.direct {
+  color: var(--good-ink);
+  background: var(--good-bg);
+}
+
+.path-state.warning {
+  color: var(--warn-ink);
+  background: var(--warn-bg);
+}
+
+.path-state.neutral {
+  color: var(--muted);
+  background: var(--surface-subtle);
+}
+
+.path-state.offline {
+  color: var(--error-ink);
+  background: var(--error-bg);
+}
+
+/* Wayland direct launcher page (web/fleet/wayland.html) */
+.wayland-main {
+  width: min(100%, 640px);
+}
+
+.wayland-card-body {
+  padding: 26px 28px;
+}
+
+.wayland-specs {
+  margin-bottom: 22px;
+}
+
+.wayland-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wayland-footer-link {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+/* Responsive layout */
+@media (max-width: 680px) {
+  .row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px;
+  }
+
+  .row[data-local="true"] {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .row[data-local="true"] .actions {
+    width: auto;
+  }
+
+  .row[data-local="true"] .actions a {
+    flex: none;
+    min-height: 28px;
+  }
+
+  .actions {
+    width: 100%;
+  }
+
+  .actions a {
+    flex: 1;
+    min-height: 42px;
+  }
+
+  .network-toolbar {
+    padding: 12px 16px;
+  }
+
+  .network-empty {
+    padding: 20px 16px;
+  }
+
+  #network th,
+  #network td {
+    padding: 10px 14px;
+  }
+
+  #network th:nth-child(2),
+  #network td:nth-child(2) {
+    padding-inline: 8px;
+  }
+
+  .wayland-card-body {
+    padding: 20px 16px;
+  }
+}

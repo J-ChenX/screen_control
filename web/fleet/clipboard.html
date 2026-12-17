@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN" data-live="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2f4f5">
+<title>剪贴板管理 · Screen Control Next</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/workbench.css">
+<link rel="stylesheet" href="/fleet.css">
+<link rel="stylesheet" href="/clipboard.css">
+<script defer src="/clipboard.js"></script>
+<script defer src="/clipboard-history.js"></script>
+</head>
+<body>
+<header class="site-header">
+  <div class="site-header-inner">
+    <a class="brand" href="/">
+      <img src="/logo.svg" alt="" width="28" height="28">
+      <span class="brand-name"><strong>Screen Control</strong><span>Next</span></span>
+    </a>
+    <nav class="header-nav" aria-label="工作台">
+      <a class="header-link" href="/">设备</a>
+      <a class="header-link" href="/clipboard.html" aria-current="page">剪贴板</a>
+    </nav>
+  </div>
+</header>
+<main class="workspace-main fleet-main">
+  <div class="workspace-head">
+    <div>
+      <h1>剪贴板管理</h1>
+    </div>
+    <div class="workspace-meta">
+      <button type="button" class="header-link" id="privacy" aria-controls="history-body">隐藏内容</button>
+      <button id="refresh" class="run-network-btn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>
+        重新检查
+      </button>
+    </div>
+  </div>
+  <p id="problem" role="alert" hidden></p>
+  <section class="panel ledger" aria-labelledby="history-title">
+    <div class="panel-head">
+      <div class="history-title">
+        <h2 id="history-title">同步历史</h2>
+        <span class="panel-sub" id="total" role="status"></span>
+      </div>
+      <div class="segmented" role="group" aria-label="筛选记录">
+        <button type="button" data-type="all" aria-pressed="true">全部</button>
+        <button type="button" data-type="text" aria-pressed="false">文本</button>
+        <button type="button" data-type="image" aria-pressed="false">图片</button>
+        <button type="button" data-type="file" aria-pressed="false">文件</button>
+        <button type="button" data-type="star" aria-pressed="false">收藏</button>
+      </div>
+      <label class="search-box">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input id="search" type="search" aria-label="搜索文本或文件名" placeholder="搜索文本或文件名" autocomplete="off" spellcheck="false">
+      </label>
+    </div>
+    <p id="history-status" role="status">正在读取同步历史…</p>
+    <div class="history-table" tabindex="0" aria-label="剪贴板记录" role="region" hidden>
+      <table aria-labelledby="history-title">
+        <thead>
+          <tr><th scope="col">最近使用</th><th scope="col">类型</th><th scope="col">内容</th><th scope="col">大小</th><th scope="col">操作</th></tr>
+        </thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="panel" aria-label="SyncClipboard 同步通道">
+    <div class="hub">
+      <span class="device-glyph">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1" fill="white"/><path d="M9 12h6M9 16h4"/></svg>
+      </span>
+      <div><h2>同步服务</h2><p class="panel-sub">lerrem</p></div>
+      <div class="endpoints">
+        <span id="checked" class="panel-sub" role="status">正在检查…</span>
+        <span id="local" class="status-indicator">服务端待检查</span>
+        <span id="gateway" class="status-indicator">私网入口待检查</span>
+      </div>
+    </div>
+    <div class="clients-head"><h2>设备</h2><span>客户端连接</span><span>同步方向</span><span>历史同步</span></div>
+    <div id="clients"></div>
+  </section>
+</main>
+<template id="device">
+  <div class="client">
+    <strong></strong>
+    <span class="status-indicator"></span>
+    <span class="direction"></span>
+    <span class="history"></span>
+  </div>
+</template>
+<template id="record">
+  <tr>
+    <td><time></time><span class="now" hidden>当前</span></td>
+    <td><span class="type"></span></td>
+    <td><button type="button" class="excerpt" aria-haspopup="dialog" title="预览内容"><span class="snippet" dir="auto"></span></button></td>
+    <td class="size"></td>
+    <td><div class="row-actions">
+      <button class="inspect copy-row" type="button">复制</button>
+      <button class="inspect delete-row" type="button" aria-haspopup="dialog">删除</button>
+    </div></td>
+  </tr>
+</template>
+<dialog id="detail" aria-labelledby="detail-title">
+  <div class="panel-head">
+    <h2 id="detail-title"></h2>
+    <span class="panel-sub" id="detail-meta"></span>
+    <button class="inspect" id="close" type="button" autofocus>关闭</button>
+  </div>
+  <div id="preview">
+    <p id="content-state" class="panel-sub" role="status"></p>
+    <pre id="text" dir="auto" hidden></pre>
+    <img id="image" alt="同步图片预览" hidden>
+  </div>
+  <button id="copy" type="button" class="run-network-btn" hidden>复制</button>
+</dialog>
+<dialog id="remove" aria-labelledby="remove-title" aria-describedby="remove-help">
+  <h2 id="remove-title">删除这条同步记录？</h2>
+  <p id="remove-summary" dir="auto"></p>
+  <p id="remove-help">此操作会从各设备的同步历史中移除这条记录，保留当前系统剪贴板内容。</p>
+  <div class="confirm-actions">
+    <button class="inspect" type="button" id="cancel-remove" autofocus>取消</button>
+    <button class="inspect" type="button" id="confirm-remove">确认删除</button>
+  </div>
+</dialog>
+<div id="feedback" role="status" hidden></div>
+</body>
+</html>

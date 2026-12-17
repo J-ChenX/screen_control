@@ -1,113 +1,61 @@
 <p align="center">
-  <img src="web/public/logo.svg" width="80" height="80" alt="Screen Control 标志" />
+  <img src="web/logo.svg" width="80" height="80" alt="Screen Control 标志" />
 </p>
 
 # Screen Control
 
-**在浏览器中连接自己的电脑，统一处理远程桌面、文件与剪贴板。**
-
 [![CI](https://github.com/J-ChenX/screen_control/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/J-ChenX/screen_control/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-08705C.svg)](LICENSE)
-[![阶段：G0 桥接](https://img.shields.io/badge/阶段-G0_桥接-d97706.svg)](docs/ROADMAP.md)
+[![MIT](https://img.shields.io/badge/license-MIT-08705C.svg)](LICENSE)
 
-[使用指南](docs/USAGE.md) · [配置指南](docs/CONFIGURATION.md) · [文档导航](docs/README.md) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+在浏览器里连接自己的电脑，控制已登录的桌面、在设备间复制文件、查看剪贴板同步状态。
 
-Screen Control 是一个面向个人登记设备的网页远控项目，以 Tailscale 私有网络为主要入口。当前环境包含四台电脑与一部 Android 手机：电脑可以互相控屏和复制文件，手机作为浏览器控制端使用。门户使用 Go 与 React/TypeScript，桌面通道桥接 MeshCentral，文件操作由目标电脑的普通用户进程执行，剪贴板由独立的 SyncClipboard 服务同步。
+**Next 是 Screen Control 在同一仓库中的新一代实现。** 原生桌面由 Rust 管理独占租约和输入，画面通过 WebRTC 传输。Go 门户沿用登记设备身份，双栏文件页和兼容桌面复用原有桥接组件。旧版用户请先阅读[升级和回退说明](docs/UPGRADE.md)。
 
-> **当前为 G0 实机桥接，尚未完成生产验收。** 正式身份模块、生产会话与租约、独立桌面源站、统一文件数据面及完整 G0/G3 证据门仍有待完成。此仓库适合了解实现、参与开发和按说明配置自有环境；不能直接视作通用多用户远控服务。
+[使用指南](docs/USAGE.md) · [配置与构建](docs/CONFIGURATION.md) · [文档导航](docs/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
-当前唯一常驻服务端为 `lerrem`，承载门户、MeshCentral 控制面和 SyncClipboard 服务端；`echova` 保留为已登记电脑。当前主机核对与历史记录的适用范围见[环境审计](docs/tasks/private-web-remote/ENVIRONMENT_AUDIT.md#当前常驻服务端2026-10-19)。
+## 选择入口
 
-## 当前能力
-
-| 能力 | 已有实现 | 边界与限制 |
+| 想做的事 | 从这里开始 | 前置条件 |
 | --- | --- | --- |
-| 设备门户 | 读取 MeshCentral 权威在线状态，识别已登记的来源设备 | 来源基于服务端 Tailscale 节点身份；不能控屏连接自身；非在线设备的桌面与文件入口禁用 |
-| 直连测试 | 手动检测四台电脑间 12 个方向的路径、IPv4/IPv6、延迟与中继记录 | 仅反映当时 Tailscale 底层路径，不代表控屏或文件端到端直传 |
-| 远程桌面 | 真实画面、键鼠输入、画质切换、断线恢复、控屏内文件弹窗 | 恢复不重放旧输入；只有明确“锁屏并结束连接”才请求锁屏，尚无锁屏完成回执 |
-| 手机控制 | 点击、拖动、常用按键、文字发送、全屏与缩放平移 | 手机作为控制端，不安装 MeshAgent，也不提供被控手机存储入口 |
-| 文件工作区 | 双栏浏览、排序、共享文件夹收藏、上传下载、临时预览、压缩、设备间复制 | 普通用户权限；覆盖与删除须确认；永久删除，无回收站或断点续传 |
-| 文件夹传输 | 普通用户进程自动打包、流式转发和隔离解压 | 目标同名目录拒绝合并；受磁盘空间与系统权限约束；未确认结果不报告成功 |
-| 剪贴板 | 独立 SyncClipboard 侧车与历史保留补丁 | 非收藏历史按既有 48 小时规则清理；浏览器不承担后台同步 |
-| 可选 HTTPS 网关 | 独立设备访问密钥、登录 Cookie、API 与 WebSocket 代理 | 默认关闭，需单独配置；不能直接公开原 G0 入口 |
+| 体验页面和交互 | 下载后打开 [web/prototype/index.html](web/prototype/index.html) | 浏览器，内置样例数据 |
+| 验证代码 | 执行下方开发检查 | Linux、固定工具链、锁定依赖 |
+| 在虚拟桌面验证视频和键鼠 | [隔离实验](docs/USAGE.md#运行第一个-rust-原型) | Docker 和 Chromium Headless Shell |
+| 连接自己的电脑 | [原生桌面](deploy/native-platforms.md)与[四机工作台](docs/USAGE.md#四台实机工作台) | 已授权的私有网络、已登录桌面及私有配置 |
 
-详细交互、浏览器存储限制和各设备验证范围见[使用指南](docs/USAGE.md)。
+门户针对四个固定设备 ID。独立原生服务可以不配置门户。部署需要自行配置 Tailscale 身份、操作凭据和平台媒体运行时。请勿将原生服务或私有门户暴露到公网。
 
-## 当前运行链路
+## 开发检查
 
-```mermaid
-flowchart LR
-    Browser["电脑 / 手机浏览器"] --> Tail["Tailscale 私有入口"]
-    Browser -. "可选，独立鉴权" .-> Gateway["HTTPS 网关"]
-    Tail --> Portal["Go 门户 + React 界面"]
-    Gateway --> Portal
-    Portal --> Mesh["MeshCentral 桌面中继"]
-    Mesh --> Agent["目标电脑 MeshAgent"]
-    Portal --> SSH["已核验 SSH 通道"]
-    SSH --> Files["目标普通用户文件进程"]
-    Clipboard["SyncClipboard 客户端"] <--> Sync["独立剪贴板服务"]
-```
-
-该图描述当前桥接链路。设备间文件正文由浏览器逐块转发，目标确认后继续；规划中的端点直传、生产授权链与模块关系见[架构全景](docs/ARCHITECTURE.md)。架构和早期任务文档含历史三机范围，当前能力与限制以本页及使用、配置指南为入口。
-
-## 快速开始
-
-### 只开发与验证
-
-需要 Git、GNU Make、[mise](https://mise.jdx.dev/) 以及 C 编译器。Python、OpenSSL、GnuPG 等宿主工具要求见[测试说明](tests/README.md)与[工具链清单](deploy/releases/current/toolchain.lock.json)。Docker 仅在运行 MeshCentral 尖峰时需要。
+克隆后在 Linux 仓库根目录执行。准备 Git、GNU Make、Bash、GNU patch、Python 3、C 编译器、rustup、Go 1.26.8、Node.js 24.20.0 与支持项目固定版本的 pnpm。版本和安装步骤见[开发环境](docs/CONFIGURATION.md#开发环境)。
 
 ```bash
 git clone https://github.com/J-ChenX/screen_control.git
 cd screen_control
 make setup
-make doctor
 make test
+(cd bridge/web && pnpm exec playwright install --with-deps chromium)
 make verify
 ```
 
-`make setup` 按 `.mise.toml` 与前端锁文件安装固定工具链和依赖。这些开发检查不要求连接真实设备，不会安装或重启线上服务。安装锁定 Chromium 后，可运行七项隔离浏览器回归：
+`make test` 检查公开文件、文档、脚本、Rust 和隔离调度逻辑。`make verify` 还构建 Go 门户、Linux 和 Windows 文件端与探针，在组装后的页面运行浏览器测试。两者都不操作已登记设备。安装 Chromium 的 `--with-deps` 选项可能需要系统包安装权限。
 
-```bash
-mise exec -- corepack pnpm --dir web exec playwright install chromium
-make test-browser
-```
+## 实现和边界
 
-### 连接自有环境
+- **桌面**支持 GNOME Wayland、Linux X11 和 Windows DXGI。默认使用原始分辨率，流畅模式调整 VP8 目标码率。切屏期间暂停输入。结束或过期后，旧租约不能继续发送输入。
+- **文件**由普通用户进程读写。设备间复制通过 SFTP 传输，目标端校验完成后才报告成功。同名文件须确认覆盖，同名目录拒绝合并。
+- **剪贴板**复用独立的 SyncClipboard 服务。浏览器按需访问授权内容。请勿上传真实历史、剪贴板或屏幕数据。
+- **网络**可展示双向探测结果。自动恢复另需管理员安装的守护模块和独立救援通道，默认开发检查不启动恢复任务。
 
-先按[配置指南](docs/CONFIGURATION.md)填写 `.env`，准备已登记的 Tailscale 身份、MeshCentral 桌面账号和普通用户文件通道；示例值不能直接用于部署。
-
-```bash
-cp .env.example .env
-chmod 600 .env
-# 按配置指南填写私有值，并将凭据放入受限文件。
-make dev
-```
-
-门户入口由 `SCREEN_CONTROL_DEV_ORIGIN` 等现有配置决定。生产构建、统一套件、手机接入与网关安装的完整步骤见[使用指南](docs/USAGE.md)。统一套件绑定回环地址，通过 Tailscale Serve 接入；可选公网访问必须使用独立 HTTPS 网关。
-
-## 代码与文档地图
-
-| 路径 | 职责 |
+| 路径 | 用途 |
 | --- | --- |
-| [`cmd/`](cmd/) | Go 门户与普通用户文件进程入口 |
-| [`internal/`](internal/) | 桥接、文件操作、身份适配、协议与门户后端 |
-| [`web/`](web/) | React/TypeScript 门户、控屏与文件工作区 |
-| [`native/`](native/) | Rust 协议核心和 C ABI；独立 MeshAgent 候选集成 |
-| [`deploy/`](deploy/) | 当前桥接、套件、网关与候选构建部署说明 |
-| [`ops/`](ops/) | 配置加载、引导、备份、网络保护与验收工具 |
-| [`tests/`](tests/README.md) | 运维、原生、浏览器和性能专项 |
-| [`docs/`](docs/README.md) | 使用、架构、契约、规划和可追溯证据 |
+| [src/](src/) · [media/](media/) | Rust 会话、输入和平台媒体进程 |
+| [web/](web/) | 原生服务嵌入页面、工作台和离线原型 |
+| [bridge/](bridge/) | 门户、文件服务、兼容桌面和文件客户端的构建基线 |
+| [deploy/](deploy/) | Next 桥接扩展、组装工具和分平台部署模板 |
+| [tests/](tests/) · [lab/](lab/) | 隔离回归、浏览器测试和虚拟桌面实验 |
 
-Rust 已通过独立候选工件接入部分实机，日常 `make build` / `make bundle` 仍构建 Go 与前端，不会构建或安装 Rust MeshAgent。适用范围和内存测量见[使用指南](docs/USAGE.md#rust-的实际接入范围)与[内存评估](docs/performance/MEMORY.md)。
+## 历史与许可
 
-## 质量与协作
+[升级前源码和文档](https://github.com/J-ChenX/screen_control/tree/37026c5c377acd2162fddc65584986e19d242f38)保留在原有提交历史中。当前没有稳定发布系列，历史实测的适用日期与环境见[使用指南](docs/USAGE.md)。
 
-CI 与 CodeQL 共用一个入口，Linux 使用 `ubuntu-22.04`，保留 Windows、Go 竞态、Rust/C ABI、前端和七项隔离浏览器回归。PR 按变更范围执行，纯文档走轻量检查；主分支与手动触发保留完整回归、四语言扫描及 Go 兼容版本。徽章显示真实主分支状态；通过 CI 不表示真实设备或生产阶段门已经验收。
-
-提交问题前请查看[支持说明](SUPPORT.md)。欢迎通过 Issue 反馈缺陷或讨论功能，通过 PR 改进代码和文档；具体开发流程见[贡献指南](CONTRIBUTING.md)，交流遵循[行为准则](CODE_OF_CONDUCT.md)。漏洞请使用[私密安全报告](SECURITY.md)，避免在公开 Issue 中附上凭据、屏幕内容或个人文件。
-
-[路线图](docs/ROADMAP.md)说明当前实现与生产规划的边界；[变更记录](CHANGELOG.md)只记录可追溯的已有变化；[仓库维护说明](docs/REPOSITORY.md)记录 GitHub 配置与检查依据。
-
-## 开源协议
-
-本项目自有代码采用 [MIT 协议](LICENSE)，版权归 Nix Jiang 所有。MeshCentral、MeshAgent、SyncClipboard 及其他第三方代码和资源遵循各自许可证；本仓库的 MIT 协议不替代第三方许可义务。
+代码沿用 [MIT 许可证](LICENSE)。离线原型壁纸按 [CC BY-SA 4.0 署名与许可](web/prototype/assets/CREDITS.txt)单独提供。

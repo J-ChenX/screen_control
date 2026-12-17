@@ -6,6 +6,6 @@
 *.zip binary
 *.tar binary
 *.gz binary
-
-# 原生代理补丁须保留上游上下文中的制表符、空行前缀和行尾空白。
-deploy/g0/meshagent/rust-native/*.patch -whitespace
+# Context lines in unified diffs have significant leading and trailing spaces.
+deploy/direct-files/web.patch -whitespace
+deploy/network/probe.patch -whitespace

@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f1f4f6" />
+    <title>设备工作台 · Screen Control Next</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="diagnostics.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href="#devices"
+          ><span class="mark" aria-hidden="true"></span>Screen Control
+          <small>Next</small></a
+        >
+        <nav class="section-links" aria-label="主导航">
+          <a href="#devices">连接</a><a href="#desktop">控屏</a
+          ><a href="#files">文件</a>
+        </nav>
+        <div class="workspace-meta">
+          <span class="environment"><i></i>本地原型</span>
+        </div>
+      </div>
+    </header>
+    <main>
+      <div id="ongoing" class="ongoing" hidden>
+        <span id="ongoing-label" role="status"></span
+        ><a href="#desktop">返回控屏</a
+        ><button class="secondary" id="work-session-action">结束会话</button>
+      </div>
+      <section id="devices">
+        <div class="workspace-heading">
+          <div>
+            <h1>设备连接</h1>
+            <p>查看连接状态，打开桌面或管理文件。</p>
+          </div>
+          <span class="source">当前设备 <strong>lerrem</strong></span>
+        </div>
+        <article id="directory" class="panel directory" aria-label="登记设备">
+          <div class="directory-tools">
+            <div class="filters" role="group" aria-label="设备筛选">
+              <button data-filter="all" aria-pressed="true">
+                全部设备 <b></b>
+              </button>
+              <button data-filter="ready" aria-pressed="false">
+                可控屏 <b></b>
+              </button>
+              <button data-filter="attention" aria-pressed="false">
+                需关注 <b></b>
+              </button>
+            </div>
+            <label class="search"
+              ><input
+                id="search"
+                aria-label="搜索设备或系统"
+                type="search"
+                placeholder="搜索设备或系统"
+            /></label>
+          </div>
+          <div class="dir-columns" aria-hidden="true">
+            <span>设备 / 系统</span><span>状态与可用功能</span
+            ><span>SSH 连接</span><span>操作</span>
+          </div>
+          <div id="device-list">
+            <p class="preview-loading">正在加载设备列表。如果这条提示一直显示，请用浏览器打开此文件。</p>
+            <noscript><p class="preview-loading">当前预览未启用 JavaScript。请在支持 JavaScript 的浏览器中打开，使用设备、控屏和文件功能。</p></noscript>
+          </div>
+          <div class="empty" id="empty" hidden>
+            <strong>没有匹配的设备</strong>
+            <p>试试其他筛选，或清除搜索条件。</p>
+            <button id="reset-filter" class="secondary">清除筛选</button>
+          </div>
+          <div class="directory-foot">
+            <span id="result-count" role="status"></span
+            ><span>设备状态为演示数据</span>
+          </div>
+        </article>
+        <div class="home-extras">
+          <details class="panel disclosure" id="diagnostics">
+            <summary>
+              SSH 连接诊断 <span class="tag" id="diag-origin">演示预览</span>
+            </summary>
+            <div id="ssh-panel">
+              <div class="diag-form">
+                <label>SSH 目标<select id="diag-target"></select></label>
+                <label>检测方式<select id="diag-case"></select></label>
+                <button class="primary" id="diag-run">运行示例检测</button>
+              </div>
+              <div class="diag-title"><h3 id="diag-route"></h3></div>
+              <p id="diag-summary" role="status"></p>
+              <p id="diag-error" role="alert" hidden></p>
+              <ol id="diag-stages"></ol>
+              <div class="diag-advice">
+                <h3>影响与下一步</h3>
+                <p id="diag-impact"></p>
+                <p id="diag-advice"></p>
+              </div>
+              <label class="diag-history" hidden
+                >此设备的检测记录<select id="diag-history"></select
+              ></label>
+              <button class="secondary" id="download-report" hidden>
+                保存实测报告
+              </button>
+              <details class="report-import">
+                <summary>导入报告与实测说明</summary>
+                <p id="diag-mode-note"></p>
+                <label
+                  >导入本机报告<input
+                    type="file"
+                    accept=".json,application/json"
+                    id="diag-import"
+                /></label>
+                <p role="status" id="import-status"></p>
+                <p>使用已配置的文件通道 SSH 身份生成报告</p>
+                <code id="diag-command"></code>
+              </details>
+            </div>
+          </details>
+          <details id="path-panel" class="panel disclosure">
+            <summary>设备间直连记录 <small>旧版实测 · 6 组</small></summary>
+            <label>历史轮次<select id="path-round"></select></label>
+            <div id="path-pairs"></div>
+          </details>
+        </div>
+        <details id="comparison" class="version-note">
+          <summary>版本对照</summary>
+          <table>
+            <thead>
+              <tr>
+                <th>操作</th>
+                <th>旧版</th>
+                <th>Next 当前实现</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>选设备</th>
+                <td>四台登记电脑，门户识别本机与在线状态</td>
+                <td>单个隔离桌面，多设备选择为原型演示</td>
+              </tr>
+              <tr>
+                <th>看画面</th>
+                <td>四机 12 个方向有画面直传记录</td>
+                <td>单机 GNOME Wayland，800 × 600、VP8、无音轨</td>
+              </tr>
+              <tr>
+                <th>控制与退出</th>
+                <td>桌面工具、手机输入、普通结束与锁屏入口</td>
+                <td>移动、左键、小写字母与数字；已测撤销与到期。锁屏待接入</td>
+              </tr>
+              <tr>
+                <th>连接诊断</th>
+                <td>经 SSH 调用源端探针，记录设备间双向 Tailscale 路径</td>
+                <td>
+                  可核验单台登记设备的 SSH
+                  公钥登录并导入报告，另可回看旧版两轮双向路径记录
+                </td>
+              </tr>
+              <tr>
+                <th>传文件</th>
+                <td>普通用户双栏复制，同名覆盖需确认</td>
+                <td>产品范围已保留，本页模拟文件复制与回执</td>
+              </tr>
+              <tr>
+                <th>剪贴板</th>
+                <td>SyncClipboard 同步与历史</td>
+                <td>Wayland 兼容性待测，本页展示示例历史</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
+      </section>
+      <section id="files" hidden>
+        <div class="workspace-heading">
+          <div>
+            <h1>文件传输</h1>
+            <p>选择发送端、接收端和要复制的文件。</p>
+          </div>
+          <span class="tag">示例目录</span>
+        </div>
+        <article class="panel transfer-panel">
+          <div class="file-grid">
+            <article class="file-pane">
+              <label>发送设备<select id="file-source"></select></label>
+              <fieldset id="file-list"><legend>选择文件</legend></fieldset>
+              <a class="diag-link" id="file-source-diagnose" href="#diagnostics"
+                >检查发送端 SSH</a
+              >
+            </article>
+            <article class="file-pane">
+              <label>接收设备<select id="file-dest"></select></label>
+              <ul id="dest-list" aria-label="接收目录"></ul>
+              <a class="diag-link" id="file-diagnose" href="#diagnostics"
+                >检查接收端 SSH</a
+              >
+            </article>
+          </div>
+          <div class="file-bar">
+            <strong id="direction"></strong
+            ><button id="swap" class="secondary">交换方向</button>
+            <span id="selection"></span
+            ><button id="copy-file" class="primary"></button>
+          </div>
+          <p class="receipt" role="status" id="file-status"></p>
+        </article>
+        <details id="clipboard" class="panel disclosure">
+          <summary>剪贴板 <small>示例历史</small></summary>
+          <div class="clip-content">
+            <div id="clip-list" aria-label="文本历史"></div>
+            <pre id="clip-text" aria-label="文本内容"></pre>
+          </div>
+        </details>
+      </section>
+      <section id="desktop" hidden>
+        <article class="viewer" id="viewer">
+          <div class="viewer-layout">
+            <button
+              id="tools-toggle"
+              hidden
+              aria-expanded="false"
+              aria-controls="session-bar screen-tools"
+            >
+              工具
+            </button>
+            <div class="session-bar" id="session-bar">
+              <div class="session-identity">
+                <a
+                  class="session-back"
+                  href="#devices"
+                  aria-label="返回设备工作台"
+                  title="返回设备工作台"
+                  >←</a
+                >
+                <div>
+                  <h1 id="target"></h1>
+                  <small>Ubuntu · GNOME 桌面</small>
+                </div>
+                <span id="preview-state" role="status"></span>
+              </div>
+              <div class="viewer-controls">
+                <button id="open-files">文件传输</button>
+                <button id="expand" aria-pressed="false">进入全屏</button>
+                <button id="connect"></button>
+                <button id="lock" hidden>锁屏并结束</button>
+              </div>
+            </div>
+            <div id="stage" class="stage">
+              <div
+                id="signal"
+                tabindex="-1"
+                role="group"
+                aria-label="模拟远程桌面，点击或输入小写字母和数字"
+              >
+                <div class="gnome-panel" aria-hidden="true">
+                  <span>活动</span><time id="screen-time"></time
+                  ><span>简　 ▰</span>
+                </div>
+                <div class="note-window">
+                  <div class="note-bar">
+                    <i class="paper-icon" aria-hidden="true"></i
+                    ><b>桌面便笺.txt</b><span>文本编辑器</span>
+                  </div>
+                  <div class="note-body">
+                    <strong>桌面输入测试</strong>
+                    <p>点击画面定位光标，输入小写字母或数字。</p>
+                    <samp id="note-content"></samp
+                    ><i class="caret" aria-hidden="true"></i>
+                  </div>
+                  <div class="note-foot">
+                    <span>纯文本</span><span>UTF-8</span>
+                  </div>
+                </div>
+                <span id="pointer" hidden aria-hidden="true"></span>
+              </div>
+            </div>
+            <div class="screen-tools" id="screen-tools">
+              <div class="view-options">
+                <label
+                  >画面大小<select id="scale">
+                    <option value="fit">适应窗口</option>
+                    <option value="cover">铺满窗口</option>
+                    <option value="native">原始尺寸</option>
+                  </select></label
+                >
+                <button
+                  id="keyboard"
+                  aria-controls="touch-keys"
+                  aria-expanded="false"
+                  disabled
+                >
+                  键盘
+                </button>
+              </div>
+              <div class="session-readout">
+                <span>键鼠 <b id="input-state"></b></span
+                ><span>剩余 <b id="lease"></b></span>
+              </div>
+            </div>
+            <label class="touch-keys" id="touch-keys" hidden
+              >模拟键盘
+              <input
+                id="key-input"
+                type="text"
+                inputmode="text"
+                autocapitalize="none"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="输入小写字母或数字"
+            /></label>
+            <p id="feedback" class="feedback" role="status"></p>
+          </div>
+        </article>
+      </section>
+    </main>
+    <dialog
+      id="confirm"
+      aria-labelledby="dialog-title"
+      aria-describedby="dialog-copy"
+    >
+      <form method="dialog">
+        <h2 id="dialog-title"></h2>
+        <p id="dialog-copy"></p>
+        <div>
+          <button value="cancel" autofocus class="secondary">取消</button
+          ><button value="ok" class="primary" id="dialog-ok">确认</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,28 @@
+[Unit]
+Description=Screen Control Next registered device workspace
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/screen-control/screen-control.env
+EnvironmentFile=%h/.config/screen-control/tailscale.env
+EnvironmentFile=%h/.config/screen-control/files.env
+EnvironmentFile=%h/.config/screen-control/storage.env
+EnvironmentFile=-%h/.config/screen-control/network.env
+EnvironmentFile=%h/.config/screen-control-next/fleet.env
+LoadCredential=echova-operator:%h/.config/screen-control-next/echova-operator
+LoadCredential=lerrem-operator:%h/.config/screen-control-next/operator
+LoadCredential=jiang-chenx-operator:%h/.config/screen-control-next/jiang-chenx-operator
+LoadCredential=nix-operator:%h/.config/screen-control-next/nix-operator
+ExecStart=%h/.local/libexec/screen-control-next-fleet-wayland --serve --listen 127.0.0.1:0 --tailscale-listen ${SCREEN_CONTROL_NEXT_LERREM_IP}:8445 --tailscale-tls=false --canonical-origin=http://${SCREEN_CONTROL_NEXT_LERREM_IP}:8445 --allowed-origins=${SCREEN_CONTROL_ALLOWED_ORIGINS} --portal-dir %h/.local/share/screen-control-next/fleet --gateway-listen= --favorites-file %h/.local/state/screen-control-next/favorites/folders.json
+UMask=0077
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.local/state/screen-control-next/favorites
+
+[Install]
+WantedBy=default.target
