@@ -51,3 +51,4 @@ test-schedule:
 # Requires the matching system-owned guard. This target is never substituted by the fixture.
 test-installed-guard:
 	python3 -B -m unittest discover -s tests -p 'test_network_schedule.py'
+	python3 -B -m unittest discover -s tests -p 'test_windows_recovery.py'

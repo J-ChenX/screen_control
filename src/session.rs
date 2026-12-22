@@ -175,7 +175,12 @@ impl Runtime {
                     args.extend([desktop.size.0.to_string(), desktop.size.1.to_string()]);
                 }
                 self.desktop = Some(desktop);
-                (include_str!("../media/answer.py"), args)
+                let script = concat!(
+                    include_str!("../media/linux_video.py"),
+                    "\n",
+                    include_str!("../media/answer.py")
+                );
+                (script, args)
             }
             #[cfg(target_os = "linux")]
             Backend::X11 => {
@@ -188,7 +193,12 @@ impl Runtime {
                     }
                     _ => Vec::new(),
                 };
-                (include_str!("../media/x11.py"), args)
+                let script = concat!(
+                    include_str!("../media/linux_video.py"),
+                    "\n",
+                    include_str!("../media/x11.py")
+                );
+                (script, args)
             }
             #[cfg(windows)]
             Backend::Windows => (include_str!("../media/windows.py"), Vec::new()),

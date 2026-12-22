@@ -16,6 +16,8 @@ sys.stdout = sys.stderr
 
 import aioice.ice
 import av
+import numpy as np
+from av.video.reformatter import VideoReformatter
 from aiortc.codecs.vpx import Vp8Encoder
 from aiortc import MediaStreamTrack, RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription
 
@@ -208,6 +210,15 @@ class DesktopEncoder(Vp8Encoder):
             self.target_bitrate = self.network_bitrate
 
 
+def stream_size(width, height):
+    """Fit the full display into 2560 × 1440, preserving native sizes below the cap."""
+    scale = min(2560 / width, 1440 / height)
+    if scale >= 1:
+        return width, height
+    # Round the scaled dimension to the nearest even pixel for 4:2:0 chroma.
+    return tuple(max(2, 2 * round(side * scale / 2)) for side in (width, height))
+
+
 class Display(MediaStreamTrack):
     kind = "video"
 
@@ -232,7 +243,10 @@ class Display(MediaStreamTrack):
             raise OSError("所选显示器已断开")
         device, index, self.output = selected
         rect = self.output.desc.DesktopCoordinates
+        # DXGI layout checks and pointer mapping always use the physical region.
         self.region = (rect.left, rect.top, *self.output.resolution)
+        self.video_size = stream_size(*self.region[2:])
+        self.reformatter = VideoReformatter()
         self.camera = dxcam.create(device_idx=device, output_idx=index,
                                    output_color="BGRA", backend="dxgi", processor_backend="numpy")
         self.frame = None
@@ -260,7 +274,15 @@ class Display(MediaStreamTrack):
                     h, w = image.shape[:2]
                     if (w, h) != self.region[2:]:
                         raise OSError("所选显示器分辨率已改变，请重新连接")
-                    self.frame = av.VideoFrame.from_ndarray(image, format="bgra").reformat(format="yuv420p")
+                    # Borrow the capture only for this conversion. Retain the independent
+                    # YUV frame so a static desktop needs no further scaling.
+                    source = av.VideoFrame.from_numpy_buffer(np.ascontiguousarray(image), format="bgra")
+                    width, height = self.video_size
+                    self.frame = self.reformatter.reformat(
+                        source, width=width, height=height, format="yuv420p",
+                        interpolation="LANCZOS" if self.video_size != (w, h) else "BILINEAR",
+                        threads=4,
+                    )
                 if self.frame is not None:
                     break
                 if time.monotonic() - self.started > 8:

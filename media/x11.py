@@ -16,6 +16,9 @@ gi.require_version("GstSdp", "1.0")
 gi.require_version("GstWebRTC", "1.0")
 from gi.repository import Gio, GLib, Gst, GstSdp, GstWebRTC
 
+if "__file__" in globals():  # Rust prepends the shared filter for python -c.
+    from linux_video import desktop_video_rtp
+
 
 LOGIN = "org.freedesktop.login1"
 SAVER = "org.gnome.ScreenSaver"
@@ -220,10 +223,7 @@ def stream(guard, seat, offer, listen, remote_ip=None):
     pipeline = Gst.parse_launch(
         f"ximagesrc name=desktop startx={left} starty={top} endx={left + width - 1} endy={top + height - 1} "
         "use-damage=false show-pointer=false ! video/x-raw,framerate=20/1 "
-        "! queue leaky=downstream max-size-buffers=1 ! videoconvert ! video/x-raw,format=I420 "
-        f"! vp8enc name=encoder deadline=1 cpu-used=8 threads=4 keyframe-max-dist=30 target-bitrate={normal_bitrate} "
-        f"! rtpvp8pay mtu=1200 pt={pt} picture-id-mode=15-bit "
-        f"! application/x-rtp,media=video,encoding-name=VP8,payload={pt},clock-rate=90000 "
+        f"! queue leaky=downstream max-size-buffers=1 ! {desktop_video_rtp(Gst, pt, normal_bitrate)} "
         "! webrtcbin name=peer bundle-policy=max-bundle"
     )
     peer = pipeline.get_by_name("peer")

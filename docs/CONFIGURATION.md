@@ -61,5 +61,6 @@ Linux 用户服务读取 `~/.config/screen-control-next/service.env`。用 [serv
 3. 门户通过 systemd `LoadCredential` 读取四台设备的独立凭据。`~/.config/screen-control-next/` 下分别为 `nix-operator`、`echova-operator`、`operator` 和 `jiang-chenx-operator`。受限凭据目录由 systemd 提供。轮换凭据须同步对应目标和门户。
 4. 文件浏览依赖已部署的普通用户文件进程和严格的 SSH 主机密钥验证。跨机传输还需要直传进程、rclone、私有 `peers.conf` 及目标 SFTP 权限。剪贴板管理需要独立 SyncClipboard 服务和匹配账号，回环服务为 `127.0.0.1:5033`，网关使用门户的私网地址和 5055 端口。详见[使用指南](USAGE.md)。
 5. 可选的 `network.env` 中用 `SCREEN_CONTROL_NETWORK_SSH_TARGETS` 指定直接 SSH 目标。`SCREEN_CONTROL_NETWORK_PROBE_VIA` 留空。自动恢复使用另一份私有登记、管理员安装的 `recovery.py`、独立救援通道和本机回滚。构建过程不会安装或启用定时器。
+6. 仅在已配置独立维护跳板、安装 Windows 工作器并获准自动重启服务后，按 [Windows 隧道恢复部署说明](../deploy/network/windows-recovery.md) 在协调者的 `network.env` 配置 `SCREEN_CONTROL_NEXT_WINDOWS_RECOVERY`。默认关闭，可先用 `observe` 验证，再设为 `restart`。
 
 此部署模板只开放私有入口。常规浏览器回归使用模拟接口，不能据此推断真实设备在线或传输成功。发布和回退见[升级指南](UPGRADE.md)。

@@ -61,7 +61,13 @@ if __name__ == "__main__":
     spec_from_file_location = importlib.util.spec_from_file_location
     with patch.object(importlib.util, "spec_from_file_location", load_fixture):
         import test_network_schedule
+        import test_windows_recovery
     if test_network_schedule.network.guard.__file__ != __file__:
         sys.exit("Guard fixture was not loaded")
     print("Isolated coordinator tests (synthetic guard, no device access)", flush=True)
-    unittest.main(module=test_network_schedule)
+
+    def load_tests(loader, tests, pattern):
+        return unittest.TestSuite(loader.loadTestsFromModule(m)
+                                  for m in (test_network_schedule, test_windows_recovery))
+
+    unittest.main()

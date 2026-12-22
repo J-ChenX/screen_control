@@ -179,6 +179,250 @@ class Recovery(unittest.TestCase):
                 network.verify({}, self.state, 10601)
             self.assertEqual(self.state.s["active"]["token"], token)
 
+    def loss(self, stamp, key="jiang-chenx>echova", responses=4, path="timeout"):
+        observation = sample(stamp)
+        observation["edges"][key].update(path=path, responses=responses)
+        return observation
+
+    def tick(self, index, observation=None, offset=0):
+        data = observation if observation is not None else self.loss(f"s{index}")
+        return network.schedule({}, self.state, data, 9000 + index * 300 + offset)
+
+    def start_loss(self, confirmation=None):
+        for i in range(2):
+            self.assertEqual(self.tick(i), "no-change")
+        with patch.object(network, "measure", return_value=confirmation or self.loss("recheck")) as measure:
+            outcome = self.tick(2)
+            measure.assert_called_once_with({})
+            return outcome
+
+    def test_sustained_partial_timeout_starts_one_protected_transaction(self):
+        self.assertEqual(self.start_loss(), "port-prepared echova|jiang-chenx echova")
+        self.assertEqual(self.state.s["active"]["reason"], "loss")
+        self.rescue.assert_called_once_with({}, "echova")
+        self.assertEqual(len(self.state.s["history"]), 1)
+        self.assertNotIn("lossWindow", self.state.s)
+        self.assertEqual(self.tick(3), "no-change")
+        self.assertEqual(len([c for c in self.rpc.call_args_list if c.args[2] == "prepare"]), 1)
+
+    def test_direct_last_packet_can_still_have_persistent_loss(self):
+        with patch.object(network, "measure", return_value=self.loss("confirm", path="internet")) as m:
+            out = [self.tick(i, self.loss(str(i), path="internet")) for i in range(5)]
+        self.assertEqual(out, ["no-change"] * 4 + ["port-prepared echova|jiang-chenx echova"])
+        m.assert_called_once()
+
+    def test_two_heavy_rounds_work_even_when_final_response_is_direct(self):
+        with patch.object(network, "measure", return_value=self.loss("fresh", path="internet")):
+            out = [self.tick(i, self.loss(str(i), responses=r, path="internet"))
+                   for i, r in enumerate((3, 4, 3))]
+        self.assertEqual(out, ["no-change", "no-change", "port-prepared echova|jiang-chenx echova"])
+
+    def test_one_severe_spike_and_two_minor_drops_are_not_enough(self):
+        with patch.object(network, "measure") as m:
+            for i, count in enumerate((4, 1, 4, 4)):
+                self.assertEqual(self.tick(i, self.loss(str(i), responses=count, path="internet")), "no-change")
+            m.assert_not_called()
+        self.rpc.assert_not_called()
+
+    def test_last_packet_success_breaks_only_the_timeout_streak(self):
+        with patch.object(network, "measure", return_value=self.loss("fresh")) as m:
+            for i, path in enumerate(("timeout", "internet", "timeout", "timeout")):
+                self.assertEqual(self.tick(i, self.loss(str(i), path=path)), "no-change")
+            m.assert_not_called()
+            self.assertEqual(self.state.s["lossWindow"]["timeouts"]["echova|jiang-chenx"], 2)
+            self.assertTrue(self.tick(4).startswith("port-prepared"))
+            m.assert_called_once()
+
+    def test_persisted_pre_tier_state_loads_conservatively(self):
+        self.tick(0)
+        self.tick(1)
+        self.state.s["lossWindow"].pop("timeouts")
+        with patch.object(network, "measure") as m:
+            self.assertEqual(self.tick(2), "no-change")
+            m.assert_not_called()
+
+    def test_repeated_one_way_drop_with_healthy_reverse_can_recover(self):
+        with patch.object(network, "measure", return_value=self.loss("confirm", responses=0)):
+            for i in range(3):
+                out = self.tick(i, self.loss(str(i), responses=0))
+        self.assertTrue(out.startswith("port-prepared"))
+
+    def test_directions_can_alternate_but_device_pairs_cannot(self):
+        with patch.object(network, "measure", return_value=self.loss("fresh", "echova>jiang-chenx")) as m:
+            for i in range(6):
+                key = "jiang-chenx>echova" if i % 2 else "lerrem>nix"
+                self.assertEqual(self.tick(i, self.loss(str(i), key)), "no-change")
+            m.assert_not_called()
+            self.assertEqual(self.tick(6, self.loss("back", "echova>jiang-chenx")), "no-change")
+            self.assertTrue(self.tick(7).startswith("port-prepared"))
+            m.assert_called_once()
+
+    def test_gaps_recovery_and_duplicate_rounds_do_not_count(self):
+        with patch.object(network, "measure") as m:
+            for i in (0, 1, 3, 4):
+                self.assertEqual(self.tick(i), "no-change")
+            self.tick(5, sample("healed"))
+            self.tick(6)
+            self.tick(6)
+            self.tick(7, self.loss("s6"))
+            self.tick(8)
+            self.tick(8, self.loss("another-manual"), offset=40)
+            self.tick(9)
+            m.assert_not_called()
+            self.rpc.assert_not_called()
+
+    def test_offline_unavailable_invalid_or_silent_pairs_break_continuity(self):
+        with patch.object(network, "measure") as m:
+            for mode in ("offline", "missing", "incomplete", "invalid", "boolean", "silent", "impossible"):
+                self.state.s.pop("lossWindow", None)
+                self.tick(0)
+                self.tick(1)
+                middle = self.loss("invalid")
+                edge = middle["edges"]["jiang-chenx>echova"]
+                if mode == "offline":
+                    middle["online"].remove("echova")
+                elif mode == "missing":
+                    edge.update(path="unavailable", attempts=0, responses=0)
+                elif mode == "incomplete":
+                    edge.update(attempts=4, responses=2)
+                elif mode == "invalid":
+                    edge.update(responses=-1)
+                elif mode == "boolean":
+                    edge.update(responses=True)
+                elif mode == "silent":
+                    edge.update(responses=0)
+                    middle["edges"]["echova>jiang-chenx"].update(path="timeout", responses=0)
+                else:
+                    edge.update(path="timeout", responses=5)
+                self.assertEqual(self.tick(2, middle), "no-change", mode)
+                self.assertEqual(self.tick(3), "no-change", mode)
+                self.assertEqual(self.tick(4), "no-change", mode)
+            m.assert_not_called()
+            self.rpc.assert_not_called()
+
+    def test_fresh_recheck_must_confirm_same_pair(self):
+        for data in (sample("clean"), self.loss("other", "nix>lerrem"), self.loss("s2"), self.loss("s0")):
+            self.state.s.pop("lossWindow", None)
+            self.assertEqual(self.start_loss(data), "loss-unconfirmed")
+        self.assertIsNone(self.state.s["active"])
+        self.assertEqual(self.state.s["history"], [])
+        self.rpc.assert_not_called()
+
+    def test_failed_confirmation_requires_new_streak(self):
+        self.tick(0)
+        self.tick(1)
+        with patch.object(network, "measure", side_effect=TimeoutError("confirmation")):
+            with self.assertRaisesRegex(TimeoutError, "confirmation"):
+                self.tick(2)
+        self.assertEqual(self.tick(3), "no-change")
+        self.assertEqual(self.tick(4), "no-change")
+        self.rpc.assert_not_called()
+
+    def test_no_reuse_of_older_sample_in_loss_window(self):
+        with patch.object(network, "measure") as m:
+            self.tick(0)
+            self.tick(1)
+            self.assertEqual(self.tick(2, self.loss("s0")), "no-change")
+            self.assertEqual(self.tick(3), "no-change")
+            m.assert_not_called()
+
+    def test_clean_recheck_resets_old_evidence(self):
+        self.start_loss(sample("clean"))
+        self.assertEqual(self.tick(3), "no-change")
+        self.assertEqual(self.tick(4), "no-change")
+        self.rpc.assert_not_called()
+
+    def test_worst_loss_first_when_multiple_pairs_qualify(self):
+        def multiple(stamp):
+            data = self.loss(stamp)
+            data["edges"]["lerrem>nix"].update(path="timeout", responses=2)
+            return data
+        with patch.object(network, "measure", return_value=multiple("last")):
+            for i in range(3):
+                result = self.tick(i, multiple(str(i)))
+        self.assertEqual(result, "port-prepared lerrem|nix nix")
+        self.assertIsNone(self.workers["echova"]["pending"])
+
+    def test_loss_obeys_rescue_global_limit_blockage_and_active_leases(self):
+        self.tick(0)
+        self.tick(1)
+        with patch.object(network, "measure", return_value=self.loss("confirm")) as m:
+            self.state.s["history"] = [9570]
+            self.assertEqual(self.tick(2), "cooldown")
+            m.assert_not_called()
+            self.state.s["history"] = []
+            self.workers["lerrem"]["blocked"] = True
+            with self.assertRaisesRegex(RuntimeError, "阻断"):
+                self.tick(3)
+            self.workers["lerrem"].update(blocked=False, pending={"token":"unrelated"})
+            with self.assertRaisesRegex(RuntimeError, "事务"):
+                self.tick(4)
+            self.workers["lerrem"]["pending"] = None
+            self.rescue.side_effect = RuntimeError("no rescue")
+            with self.assertRaisesRegex(RuntimeError, "救援"):
+                self.tick(5)
+        self.assertIsNone(self.state.s["active"])
+        self.assertEqual(self.state.s["history"], [])
+
+    def test_strict_loss_acceptance_keeps_both_baselines(self):
+        last = self.loss("confirm")
+        last["edges"]["nix>lerrem"].update(path="timeout", responses=1)
+        self.start_loss(last)
+        self.workers["echova"]["pending"]["phase"] = "applied"
+        ok = sample("v0")
+        degraded = self.loss("v1", "nix>lerrem")
+        a, b = (self.loss(stamp, path="internet") for stamp in ("v2", "v3"))
+        with patch.object(network, "measure", side_effect=[ok, degraded, a, b, sample("v4")]):
+            out = [network.verify({}, self.state, 9780 + i * 60) for i in range(5)]
+        self.assertEqual(out, ["verifying", "verification-incomplete", "verifying", "verifying", "commit-requested"])
+        self.assertEqual(self.rescue.call_count, 2)
+
+    def test_lost_prepare_ack_cannot_be_replayed(self):
+        self.tick(0)
+        self.tick(1)
+        def lost(*args, **kwargs):
+            if args[2] == "prepare":
+                raise TimeoutError("ack")
+            return self.worker(*args, **kwargs)
+        self.rpc.side_effect = lost
+        with patch.object(network, "measure", return_value=self.loss("fresh")):
+            with self.assertRaises(TimeoutError):
+                self.tick(2)
+        self.assertEqual(self.tick(3), "no-change")
+        self.assertEqual(len(self.state.s["history"]), 1)
+        self.assertIsNotNone(self.state.s["active"])
+
+    def test_failed_loss_transaction_backs_off_globally_but_does_not_block_relay(self):
+        self.start_loss()
+        active = self.state.s["active"]
+        self.workers["echova"].update(pending=None, last={"token":active["token"], "result":"rolled-back"})
+        self.assertEqual(network.verify({}, self.state, 10260), "rolled-back")
+        self.assertEqual(self.state.s["lossNextAt"], active["created"] + 10800)
+        self.state.s["history"] = []  # 单独验证新增的退避，隔离替身的全局上限只有一次。
+        with patch.object(network, "measure") as m:
+            for i in range(6, 20):
+                result = self.tick(i, self.loss(str(i), "nix>lerrem"))
+            self.assertEqual(result, "loss-backoff")
+            m.assert_not_called()
+            urgent = self.loss("relay", "nix>lerrem", responses=5, path="derp")
+            self.assertTrue(self.tick(20, urgent).startswith("port-prepared"))
+            m.assert_not_called()
+
+    def test_successful_loss_attempt_waits_one_hour_then_requires_new_check(self):
+        self.start_loss()
+        active = self.state.s["active"]
+        self.workers["echova"].update(pending=None, last={"token":active["token"], "result":"committed"})
+        self.assertEqual(network.verify({}, self.state, 9900), "committed")
+        self.assertEqual(self.state.s["lossNextAt"], active["created"] + 3600)
+        self.state.s["history"] = []
+        with patch.object(network, "measure", return_value=self.loss("fresh")) as m:
+            for i in range(4, 14):
+                result = self.tick(i)
+            self.assertEqual(result, "loss-backoff")
+            m.assert_not_called()
+            self.assertTrue(self.tick(14).startswith("port-prepared"))
+            m.assert_called_once()
+
 
 class Measurement(unittest.TestCase):
     def setUp(self):

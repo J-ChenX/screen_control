@@ -4,7 +4,13 @@
 
 以下设备 ID 对应参考环境。新检出使用 `bridge/` 和 `deploy/build-next.sh`，旧部署里已有的 `bridge-source` 仅用于匹配相同版本的外部源码。不要把历史部署状态当成本次安装结果。
 
-同一 Rust HTTP 服务负责操作员凭据、独占租约、到期撤销和输入校验。各端按所选显示源的原始像素宽高编码。默认采集主屏。多屏设备每次点击控屏顶栏的「切换屏幕」可切到下一块显示器，目标端在同一租约中重新建立视频和输入映射。浏览器只接收 VP8 视频轨，使用目标端 Tailscale 地址进行协商。文件操作由四机门户原有文件服务处理。
+同一 Rust HTTP 服务负责操作员凭据、独占租约、到期撤销和输入校验。默认采集主屏。多屏设备每次点击控屏顶栏的「切换屏幕」可切到下一块显示器，目标端在同一租约中重新建立视频和输入映射。浏览器只接收 VP8 视频轨，使用目标端 Tailscale 地址进行协商。文件操作由四机门户原有文件服务处理。
+
+各端在 VP8 编码前将画面限制在 2560 × 1440 以内。任一边超限时等比缩小，不裁剪、不放大，也不改变被控端显示设置。更新此策略时重编受影响平台的原生服务。验收时核对本机显示设置、浏览器视频元素宽高及 WebRTC 入站统计，切屏后分别复查。
+
+Linux 的 Wayland 和 X11 工作者由 Rust 嵌入[共享视频管线](../media/linux_video.py)。GStreamer 根据实际采集帧协商输出尺寸，使用 Lanczos 缩放。支持 `videoconvertscale` 时合并缩放和颜色转换。旧版本依次使用 `videoscale` 和 `videoconvert`。Wayland 在缩放前协商方形像素，仅虚拟屏指定源尺寸。Mutter、EIS 和 X11 的坐标映射继续使用原桌面区域。
+
+Windows 的 DXGI 采集、布局校验和指针映射使用所选显示器的物理坐标。每次选屏时，工作器重新计算视频尺寸。缩放结果取最近的偶数像素。PyAV 在转换为 YUV420P 时一并完成缩放。
 
 Linux Wayland 会话使用 Mutter、PipeWire 和 EIS。Linux X11 和 Windows 普通用户桌面由各自的媒体子进程采集并处理该租约的键鼠事件。新工作器以 UTF-8 换行 JSON 交换数据。X11 和 Windows 首行请求包含 SDP offer 和可选的显示器标识，首行响应包含 SDP answer、可用屏幕列表及当前屏幕。Wayland 的屏幕选择和列表由 Rust 处理。此后每个输入请求对应一个布尔成功回执。撤销或到期关闭输入管道，工作器释放按键和媒体；超时由父进程终止。Wayland 输入使用独立的 EIS 会话。
 
@@ -13,6 +19,8 @@ Linux Wayland 会话使用 Mutter、PipeWire 和 EIS。Linux X11 和 Windows 普
 Windows 浏览器可以用 mDNS 名称隐藏本机的 ICE 地址。Jammy 上的 X11 工作者从 Rust 获取本次已授权 offer 的 TCP 对端地址，在浏览器发出 STUN 检查后用这个地址尝试该浏览器公布的 UDP 端口。随后仍须完成 ICE 与 DTLS 协商。
 
 ## 已连接但首帧慢或画面停住
+
+Linux 发送端在生成 SDP 应答前为本次媒体流选定 SSRC，写入 VP8 分包器和 RTP 媒体参数。高分辨率的第一帧可能晚于协商完成。若浏览器的解码帧数持续增加但视频元素宽高一直为零，检查入站视频的 SSRC 是否对应应答中公布的主视频轨。
 
 Linux 的 X11 和 Wayland 发送端都把 VP8 RTP 包限制为 1200 字节，给 1280 字节隧道内的 IP、UDP、SRTP 和重传头留出余量。两端都在生成 SDP 应答前启用 NACK 和 RTX，让支持重传的浏览器能请求补包。Wayland 在桌面静止时通过 PipeWire 每 250 毫秒尝试重发最近的缓冲区，让编码器有机会响应关键帧请求。补帧不算用户操作，不延长租约。
 
@@ -36,7 +44,7 @@ nix 和 echova 使用 GNOME Shell 扩展 [Allow Locked Remote Desktop](https://e
 - 门户由 [build-fleet.sh](build-fleet.sh) 组装，读取共享视图、工作台样式与脚本及 [web/fleet](../web/fleet/)。修改共享资源时，两条构建路径分别验证。仅改 [离线原型](../web/prototype/) 不会更新这两类产物。
 - 门户目录中的文件页面还取决于匹配的桥接客户端以及可选的文件客户端覆盖。验证双栏复制前确认实际装入的版本，构建成功不能证明端侧传输可用。
 
-- **echova** 在已登录的 GNOME Wayland 会话中自动选屏。在目标用户的 `~/.config/screen-control-next/service.env` 设置 `SCREEN_CONTROL_NEXT_BACKEND=wayland-auto`。每次连接时优先采集已启用的实体主屏并按原分辨率传输。如果主屏是虚拟屏，则选择已启用的实体屏。未连接实体屏时才创建 2560 × 1440 虚拟屏，结束会话时释放。
+- **echova** 在已登录的 GNOME Wayland 会话中自动选屏。在目标用户的 `~/.config/screen-control-next/service.env` 设置 `SCREEN_CONTROL_NEXT_BACKEND=wayland-auto`。每次连接时优先采集已启用的实体主屏。如果主屏是虚拟屏，则选择已启用的实体屏。未连接实体屏时才创建 2560 × 1440 虚拟屏，结束会话时释放。
 - **lerrem（X11）** 使用目标机的普通桌面用户安装。在 Ubuntu 22.04 x86_64 GNOME X11 上先执行 `bash deploy/x11/media-runtime.sh`，再执行 `bash deploy/x11/install-service.sh <Linux二进制> <本机Tailscale地址> <门户的Tailscale地址>:8445`。桌面的 DISPLAY、XAUTHORITY 和用户 D-Bus 来自图形会话。安装器首次生成目标机操作凭据。lerrem 用户服务通过 `SCREEN_CONTROL_NEXT_SHARE_LOCK_SCREEN=1` 共享本机前台 X11 会话的系统锁屏。已授权的操作者在该界面输入系统密码，解锁后继续使用原桌面。
 - **nix** 使用同一 Linux 二进制，沿用已部署的 Wayland 媒体运行时和 service.env。更新前通过 `/status` 核实租约空闲，保留旧二进制，再原子替换用户的 `~/.local/libexec/screen-control-next`，更新用户服务单元并重启。Linux 上用 `systemctl --user status screen-control-next` 查看运行状态。
 - **Windows** 使用目标用户的 PowerShell 执行 `.\deploy\windows\install.ps1 -Binary <exe路径> -TailnetIP <本机的Tailscale地址> -Fleet <门户的Tailscale地址>:8445`。需要 Python 3.12 和该用户已登录的交互桌面。任务计划程序以普通权限运行 `ScreenControlNext-Desktop`，凭据存于用户私有目录，运行日志为 `%LOCALAPPDATA%\ScreenControlNext\agent.log`。

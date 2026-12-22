@@ -11,6 +11,9 @@ gi.require_version("GstSdp", "1.0")
 gi.require_version("GstWebRTC", "1.0")
 from gi.repository import GLib, Gst, GstSdp, GstWebRTC
 
+if "__file__" in globals():  # Rust prepends the shared filter for python -c.
+    from linux_video import desktop_video_rtp
+
 Gst.init(None)
 offer = json.loads(sys.stdin.readline())
 payload = re.search(r"^a=rtpmap:(\d+) VP8/90000\s*$", offer, re.M | re.I)
@@ -19,18 +22,18 @@ if not payload or not 96 <= int(payload[1]) <= 127:
 pt = int(payload[1])
 node = int(sys.argv[1])
 listen = os.environ.get("SCREEN_CONTROL_NEXT_LISTEN")
-# A virtual monitor gets its initial display mode from PipeWire negotiation.
-source_caps = ""
+# Fix square desktop pixels before the scaler widens the supported aspect
+# ratios. Otherwise PipeWire can choose 1/INT_MAX and overflow negotiation.
+source_caps = "video/x-raw,pixel-aspect-ratio=1/1"
+# Only a virtual monitor gets its initial display mode from negotiation.
 if len(sys.argv) == 4:
     width, height = map(int, sys.argv[2:])
-    source_caps = f"video/x-raw,width={width},height={height} ! "
+    source_caps += f",width={width},height={height}"
 normal_bitrate = 3_500_000 if listen else 1_200_000
 # A static Wayland desktop may have no further damage after a lost first frame.
 pipeline = Gst.parse_launch(
     f"pipewiresrc path={node} do-timestamp=true keepalive-time=250 ! queue leaky=downstream max-size-buffers=1 "
-    f"! {source_caps}videoconvert ! video/x-raw,format=I420 ! vp8enc name=encoder deadline=1 cpu-used=8 threads=4 "
-    f"keyframe-max-dist=30 target-bitrate={normal_bitrate} ! rtpvp8pay mtu=1200 pt={pt} picture-id-mode=15-bit "
-    f"! application/x-rtp,media=video,encoding-name=VP8,payload={pt},clock-rate=90000 "
+    f"! {source_caps} ! {desktop_video_rtp(Gst, pt, normal_bitrate)} "
     "! webrtcbin name=peer bundle-policy=max-bundle"
 )
 peer = pipeline.get_by_name("peer")
