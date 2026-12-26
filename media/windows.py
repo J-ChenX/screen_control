@@ -18,6 +18,8 @@ import aioice.ice
 import av
 import numpy as np
 from av.video.reformatter import VideoReformatter
+from aiortc import rtcrtpsender
+from aiortc.codecs import vpx
 from aiortc.codecs.vpx import Vp8Encoder
 from aiortc import MediaStreamTrack, RTCConfiguration, RTCPeerConnection, RTCRtpSender, RTCSessionDescription
 
@@ -191,23 +193,91 @@ class Seat:
             raise ValueError("未知输入类型")
 
 
+DEFAULT_CEILING = vpx.MAX_BITRATE
+
+
+def configure_video():
+    # aiortc 1.17 reads both limits from its vpx module. Each lease owns a
+    # separate Python process with exactly one video track.
+    vpx.MAX_BITRATE = 20_000_000
+    # Leave room for RTP extensions, RTX, SRTP and UDP/IP on a 1280-byte tunnel.
+    vpx.PACKET_MAX = 1170
+    # At 20 Mbps 128 packets cover only about 60 ms. Retain just over 200 ms
+    # for NACKs arriving after a burst or a short path interruption.
+    rtcrtpsender.RTP_HISTORY_SIZE = max(rtcrtpsender.RTP_HISTORY_SIZE, 512)
+
+
 class DesktopEncoder(Vp8Encoder):
-    def __init__(self):
+    def __init__(self, adaptive=False):
         super().__init__()
+        self.adaptive = adaptive
         self.network_bitrate = self.target_bitrate
+        self.ceiling = DEFAULT_CEILING
         self.smooth_limit = None
 
     @Vp8Encoder.target_bitrate.setter
     def target_bitrate(self, bitrate):
-        # Keep RTCP bandwidth feedback active, including while the cap is applied.
+        # aiortc also forwards unsolicited REMB from some Chrome versions.
+        # Never run two competing controllers on the same stream.
+        if not self.adaptive:
+            self.apply_estimate(bitrate)
+
+    def apply_estimate(self, bitrate):
         self.network_bitrate = bitrate
-        target = min(bitrate, self.smooth_limit) if self.smooth_limit is not None else bitrate
+        target = min(bitrate, self.smooth_limit or self.ceiling)
         Vp8Encoder.target_bitrate.fset(self, target)
 
-    def set_smooth(self, enabled):
-        if enabled != (self.smooth_limit is not None):
-            self.smooth_limit = self.target_bitrate // 2 if enabled else None
-            self.target_bitrate = self.network_bitrate
+    def set_quality(self, smooth, mbps=None):
+        ceiling = mbps * 1_000_000 if mbps else DEFAULT_CEILING
+        if smooth and self.smooth_limit is None:
+            self.smooth_limit = min(self.target_bitrate, DEFAULT_CEILING) // 2
+        if not smooth:
+            self.smooth_limit = None
+        # A new explicit high-rate request may probe above the previous cap.
+        # Subsequent congestion feedback can still reduce the rate.
+        probe = ceiling > self.ceiling
+        self.ceiling = ceiling
+        self.apply_estimate(ceiling if probe else self.network_bitrate)
+
+
+class ReceiverReports:
+    """Adjust the VP8 target from fresh RTCP reports, with a bounded recovery step."""
+
+    def __init__(self, now):
+        self.last = None
+        self.last_update = now
+        self.healthy = self.congested = 0
+
+    def update(self, encoder, report, now):
+        rate = encoder.target_bitrate
+        last = self.last
+        if report is None or (last and report.timestamp == last.timestamp):
+            # Don't keep a high rate on a path that has stopped reporting.
+            if now - self.last_update >= 5:
+                self.healthy = self.congested = 0
+                encoder.apply_estimate(min(DEFAULT_CEILING, rate // 2))
+                self.last_update = now
+            return
+
+        self.last, self.last_update = report, now
+        rtt, loss = report.roundTripTime, report.fractionLost
+        # aiortc reports RTT and jitter in seconds, loss as a fraction.
+        severe = loss >= 0.10 or (rtt is not None and rtt >= 0.4)
+        busy = loss >= 0.02 or report.jitter >= 0.05 or (rtt is not None and rtt >= 0.2)
+        active = last is not None and report.packetsReceived - last.packetsReceived >= 30
+        clear = active and loss < 0.005 and report.jitter < 0.03 and rtt is not None and rtt < 0.14
+        self.congested = self.congested + 1 if busy else 0
+        self.healthy = self.healthy + 1 if clear else 0
+        if severe or self.congested >= 2:
+            encoder.apply_estimate(rate // 2 if severe else rate * 3 // 4)
+            self.congested = 0
+        elif self.healthy >= 3 and rate < (encoder.smooth_limit or encoder.ceiling):
+            ceiling = encoder.smooth_limit or encoder.ceiling
+            step = rate + max(250_000, rate // 4)
+            # aiortc 1.17 does not reconfigure libvpx for a change of 10% or
+            # less. Don't leave a final 18.75 -> 20 Mbps step that it will skip.
+            encoder.apply_estimate(ceiling if 10 * ceiling <= 11 * step else step)
+            self.healthy = 0
 
 
 def stream_size(width, height):
@@ -250,7 +320,7 @@ class Display(MediaStreamTrack):
         self.camera = dxcam.create(device_idx=device, output_idx=index,
                                    output_color="BGRA", backend="dxgi", processor_backend="numpy")
         self.frame = None
-        self.started = time.monotonic()
+        self.started = time.perf_counter()
         self.deadline = self.started
         self.closed = closed
 
@@ -265,8 +335,16 @@ class Display(MediaStreamTrack):
     async def recv(self):
         try:
             while True:
-                await asyncio.sleep(max(0, self.deadline - time.monotonic()))
-                self.deadline = time.monotonic() + 1 / 30
+                # Python 3.12's Windows event-loop clock can tick in 15.6 ms steps.
+                # Keep the 30 Hz schedule independent of timer overshoot. Don't
+                # accumulate a backlog if capture or encoding missed an interval.
+                delay = self.deadline - time.perf_counter()
+                if delay > 0:
+                    await asyncio.to_thread(time.sleep, delay)
+                tick = time.perf_counter()
+                if tick - self.deadline >= 1 / 30:
+                    self.deadline = tick
+                self.deadline += 1 / 30
                 if not on_user_desktop():
                     raise OSError("Windows 用户桌面已切换")
                 image = self.camera.grab()
@@ -285,9 +363,9 @@ class Display(MediaStreamTrack):
                     )
                 if self.frame is not None:
                     break
-                if time.monotonic() - self.started > 8:
+                if time.perf_counter() - self.started > 8:
                     raise OSError("所选显示器未返回 DXGI 帧")
-            self.frame.pts = round((time.monotonic() - self.started) * 90000)
+            self.frame.pts = round((time.perf_counter() - self.started) * 90000)
             self.frame.time_base = Fraction(1, 90000)
             return self.frame
         except Exception:
@@ -323,9 +401,13 @@ def configure_ice(address):
     aioice.ice.StunProtocol.datagram_received = tailnet_datagram
 
 
-def filter_offer(sdp):
+def filter_offer(sdp, adaptive=False):
     lines = []
     for line in sdp.splitlines():
+        # Use only one estimator. With the adaptive viewer the sender controls
+        # bitrate from RTCP receiver reports. Older viewers keep REMB.
+        if adaptive and line.startswith("a=rtcp-fb:") and line.split()[1:] == ["goog-remb"]:
+            continue
         if line.startswith("a=candidate:"):
             fields = line.split()
             if len(fields) < 8 or fields[2].lower() != "udp" or not allowed_ip(fields[4]):
@@ -337,7 +419,20 @@ def filter_offer(sdp):
     return "\r\n".join(lines) + "\r\n"
 
 
+async def accept_video_offer(pc, offer, adaptive=False):
+    # aiortc applies codec preferences while processing the remote offer.
+    video = pc.addTransceiver("video", direction="sendonly")
+    video.setCodecPreferences([
+        c for c in RTCRtpSender.getCapabilities("video").codecs
+        if c.mimeType.lower() in ("video/vp8", "video/rtx")
+    ])
+    await pc.setRemoteDescription(RTCSessionDescription(filter_offer(offer, adaptive), "offer"))
+    if video.mid is None or len([t for t in pc.getTransceivers() if t.kind == "video"]) != 1:
+        raise ValueError("只支持单个桌面视频轨")
+
+
 async def main():
+    configure_video()
     configure_ice(os.environ["SCREEN_CONTROL_NEXT_LISTEN"].rsplit(":", 1)[0])
     loop = asyncio.get_running_loop()
     lines = asyncio.Queue()
@@ -382,26 +477,37 @@ async def main():
         offer = request["sdp"]
         if not isinstance(offer, str):
             raise ValueError("无效 SDP")
-        await pc.setRemoteDescription(RTCSessionDescription(filter_offer(offer), "offer"))
-        videos = [t for t in pc.getTransceivers() if t.kind == "video"]
-        if len(videos) != 1:
-            raise ValueError("只支持单个桌面视频轨")
+        default_mbps = request.get("defaultVideoMbps")
+        adaptive = request.get("adaptiveVideo") is True or default_mbps is not None
+        await accept_video_offer(pc, offer, adaptive)
         display = Display(closed, request["monitor"])
-        videos[0].setCodecPreferences([c for c in RTCRtpSender.getCapabilities("video").codecs if c.mimeType.lower() == "video/vp8"])
         sender = pc.addTrack(display)
         # aiortc 1.17 has no public sender bitrate setter. This worker negotiates one VP8 track.
-        encoder = DesktopEncoder()
+        encoder = DesktopEncoder(adaptive=adaptive)
+        if default_mbps is not None:
+            encoder.set_quality(False, default_mbps)
         sender._RTCRtpSender__encoder = encoder
         await pc.setLocalDescription(await pc.createAnswer())
         print(json.dumps({"sdp": pc.localDescription.sdp, "monitors": display.monitors,
                           "selected": display.selected}), file=protocol, flush=True)
         closed_task = asyncio.create_task(closed.wait())
+        line_task = asyncio.create_task(lines.get())
+        feedback = ReceiverReports(time.perf_counter())
+        next_check = time.perf_counter() + 1
         while not closed.is_set():
-            line_task = asyncio.create_task(lines.get())
-            done, _ = await asyncio.wait((line_task, closed_task), return_when=asyncio.FIRST_COMPLETED)
+            timeout = max(0, next_check - time.perf_counter()) if adaptive else None
+            done, _ = await asyncio.wait((line_task, closed_task), timeout=timeout,
+                                         return_when=asyncio.FIRST_COMPLETED)
             if closed_task in done:
                 line_task.cancel()
                 break
+            if adaptive and time.perf_counter() >= next_check:
+                stats = await sender.getStats()
+                report = next((s for s in stats.values() if s.type == "remote-inbound-rtp"), None)
+                feedback.update(encoder, report, time.perf_counter())
+                next_check = time.perf_counter() + 1
+            if line_task not in done:
+                continue
             raw = line_task.result()
             if raw is None:
                 break
@@ -409,10 +515,11 @@ async def main():
                 raise OSError("WebRTC 未连接")
             event = json.loads(raw)
             if event["type"] == "quality":
-                encoder.set_smooth(event["smooth"])
+                encoder.set_quality(event["smooth"], event.get("mbps"))
             else:
                 seat.apply(event, display)
             print("true", file=protocol, flush=True)
+            line_task = asyncio.create_task(lines.get())
     finally:
         reader.cancel()
         try:

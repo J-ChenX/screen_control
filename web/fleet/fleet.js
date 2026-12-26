@@ -123,8 +123,100 @@ let currentDevice = null;
 let completedTest = null;
 let filterScope = "all";
 
+// One explicit snapshot, independent of device polling and network tests.
+const checkVersions = document.querySelector("#check-versions");
+const report = document.querySelector("#version-report");
+const versionStatus = document.querySelector("#version-status");
+const portalBuild = document.querySelector("#portal-build");
+let query = null;
+
+function clearVersions() {
+    query?.abort();
+    query = null;
+    report.hidden = true;
+    portalBuild.replaceChildren();
+    versionStatus.textContent = "";
+    checkVersions.textContent = "查看版本";
+    for (const row of rows.values()) {
+        const box = row.querySelector(".agent-build");
+        box.replaceChildren();
+        box.hidden = true;
+    }
+}
+
+function buildLabel(build) {
+    const rev = build.revision;
+    const origin = rev === "unknown" ? "来源未知" : rev === "external" ? "外部源码" :
+        rev.slice(0, 10) + (rev.endsWith("-dirty") ? "（含本地改动）" : "");
+    return "v" + build.version + " · " + origin;
+}
+
+function buildDetails(label, text) {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = label;
+    const code = document.createElement("code");
+    code.textContent = text;
+    details.append(summary, code);
+    return details;
+}
+
+function showVersions({portal, agents, checked}) {
+    const page = document.documentElement.dataset;
+    const failures = {unsupported:"旧版未提供版本", denied:"操作凭据被拒绝", unreachable:"服务不可达", invalid:"版本响应无效"};
+    const mismatch = page.version !== portal.version || page.revision !== portal.revision;
+    const banner = "门户 " + buildLabel(portal) + (mismatch ? "，与页面构建不同" : "");
+    portalBuild.append(buildDetails(banner, "门户提交 " + portal.revision + "\n页面 v" + page.version + "  " + page.revision));
+    portalBuild.dataset.warn = String(mismatch);
+    let count = 0;
+    for (const [id, row] of rows) {
+        const box = row.querySelector(".agent-build");
+        const result = agents[id];
+        box.hidden = false;
+        if (result?.status !== "ok") {
+            box.textContent = "原生服务 · " + (failures[result?.status] || "未报告版本");
+            box.dataset.warn = "true";
+            continue;
+        }
+        count++;
+        const build = result.build;
+        const difference = build.version !== portal.version ? "版本" :
+            build.revision !== portal.revision ? "来源" : "";
+        box.dataset.warn = String(Boolean(difference));
+        box.append(buildDetails("原生服务 " + buildLabel(build) + (difference ? " · 与门户" + difference + "不同" : ""),
+            "提交 " + build.revision + "\nSHA-256 " + (build.sha256 || "未取得")));
+    }
+    const time = new Date(checked).toLocaleString("zh-CN", {hour12:false});
+    versionStatus.textContent = time + " · 已报告 " + count + " / " + rows.size + " 台";
+}
+
+checkVersions.addEventListener("click", async () => {
+    if (!verified || query) return;
+    clearVersions();
+    const request = new AbortController();
+    query = request;
+    checkVersions.disabled = true;
+    report.hidden = false;
+    versionStatus.textContent = "正在读取四台设备的原生服务版本…";
+    const timer = setTimeout(() => request.abort(), 7000);
+    try {
+        const snapshot = await read("versions", {method:"POST", signal:request.signal});
+        if (query === request) showVersions(snapshot);
+    } catch {
+        if (query === request) versionStatus.textContent = "查询失败，请检查门户版本和连接后重试。";
+    } finally {
+        clearTimeout(timer);
+        if (query === request) {
+            query = null;
+            checkVersions.textContent = "刷新版本";
+            checkVersions.disabled = !verified;
+        }
+    }
+});
+
 function setCurrentDevice(id) {
     if (id === currentDevice) return;
+    clearVersions();
     currentDevice = id;
     if (completedTest) {
         renderResults(completedTest);
@@ -154,6 +246,7 @@ async function refresh() {
         document.querySelector("#summary").textContent = online + " / " + fleetDevices.size + " 台在线";
     } catch (err) {
         verified = false;
+        clearVersions();
         for (const id of fleetDevices) render(id, null, null);
         health.textContent = "同步中断";
         health.dataset.tone = "warn";
@@ -161,6 +254,7 @@ async function refresh() {
         document.querySelector("#summary").textContent = "";
     } finally {
         loading = false;
+        checkVersions.disabled = !verified || Boolean(query);
         updateNetworkButton();
     }
 }

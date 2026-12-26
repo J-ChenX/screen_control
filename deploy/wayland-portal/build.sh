@@ -18,7 +18,7 @@ src, here, tmp = map(Path, sys.argv[1:])
 main = src / 'cmd/screen-control/version.go'
 text = main.read_text()
 changes = {
-    'api := bridge.Handler()': 'api := bridge.WithWaylandDesktops(bridge.Handler())',
+    'api := bridge.Handler()': 'api := bridge.WithWaylandDesktops(bridge.Handler(), nextVersion, nextRevision)',
     'var identityResolver *peer.Resolver': 'mesh = g0bridge.FleetInventory{MeshClient: mesh}\n\t\tvar identityResolver *peer.Resolver',
 }
 # The bundled bridge predates the private GPU report endpoints.
@@ -36,6 +36,8 @@ for old, new in changes.items():
 patched = tmp / 'version.go'
 patched.write_text(text)
 files = {str(main): str(patched)}
+for cmd in ('screen-control', 'screen-control-files', 'screen-control-network-probe'):
+    files[str(src / 'cmd' / cmd / 'version_cli.go')] = str(here / 'version_cli.go')
 for file in (tmp / 'network').rglob('*.go'):
     files[str(src / file.relative_to(tmp / 'network'))] = str(file)
 for name in ('verified_ping.go', 'lan.go', 'lan_linux.go', 'lan_windows.go'):
@@ -43,7 +45,8 @@ for name in ('verified_ping.go', 'lan.go', 'lan_linux.go', 'lan_windows.go'):
 for package in ('g0network', 'g0bridge'):
     test = package + '_next_test.go'
     files[str(src / 'internal' / package / test)] = str(here.parent / 'network' / test)
-for name in ('wayland.go','wayland_test.go','direct_files.go','clipboard.go','clipboard_test.go',
+for name in ('wayland.go','wayland_test.go', 'versions.go', 'versions_test.go',
+             'direct_files.go','clipboard.go','clipboard_test.go',
              'clipboard_content.go', 'clipboard_content_test.go', 'clipboard_history.go', 'clipboard_history_test.go',
              'clipboard_actions.go', 'clipboard_actions_test.go'):
     files[str(src / 'internal/g0bridge' / name)] = str(here / name)
@@ -71,10 +74,14 @@ release[str(server)] = str(tmp / server.name)
 files[str(src / 'cmd/screen-control-files/main.go')] = str(here.parent / 'direct-files/main.go')
 (tmp / 'direct.json').write_text(json.dumps({'Replace': files}))
 PY
+stamp=$(python3 "$here/../../ops/version.py" show)
+read -r version revision <<< "$stamp"
+if [[ "$src" != "$(realpath "$here/../../bridge")" ]]; then revision=external; fi
+flags="-s -w -X main.nextVersion=$version -X main.nextRevision=$revision"
 cd "$src"
 go test -overlay "$tmp/overlay.json" ./internal/g0network ./internal/g0bridge ./internal/g0files
 go test -overlay "$tmp/release.json" ./internal/g0bridge -run 'Test(Fleet|Clipboard|Current|Wayland|Network)'
-go build -trimpath -ldflags='-s -w' -overlay "$tmp/release.json" -o "$output" ./cmd/screen-control
+go build -trimpath -ldflags="$flags -X main.version=$version -X main.commit=$revision" -overlay "$tmp/release.json" -o "$output" ./cmd/screen-control
 if LC_ALL=C grep -aqE 'portal-metrics|SCREEN_CONTROL_METRICS_SSH_TARGETS|/api/v1/metrics/gpu' "$output"; then
     echo "Legacy hardware collectors still linked" >&2
     exit 1
@@ -83,7 +90,7 @@ if [[ -n ${3:-} ]]; then
     for platform in linux windows; do
         suffix=""
         [[ "$platform" != windows ]] || suffix=".exe"
-        CGO_ENABLED=0 GOOS="$platform" GOARCH=amd64 go build -trimpath -ldflags='-s -w' -overlay "$tmp/direct.json" -o "$3/$platform/screen-control-direct$suffix" ./cmd/screen-control-files
+        CGO_ENABLED=0 GOOS="$platform" GOARCH=amd64 go build -trimpath -ldflags="$flags" -overlay "$tmp/direct.json" -o "$3/$platform/screen-control-direct$suffix" ./cmd/screen-control-files
     done
 fi
 
@@ -93,7 +100,7 @@ if [[ -n ${4:-} ]]; then
         suffix=""
         [[ "$platform" != windows ]] || suffix=".exe"
         mkdir -p "$4/$platform"
-        CGO_ENABLED=0 GOOS="$platform" GOARCH=amd64 go build -trimpath -ldflags='-s -w' \
+        CGO_ENABLED=0 GOOS="$platform" GOARCH=amd64 go build -trimpath -ldflags="$flags" \
             -overlay "$tmp/release.json" -o "$4/$platform/screen-control-network-probe$suffix" ./cmd/screen-control-network-probe
     done
 fi

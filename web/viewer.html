@@ -1,5 +1,5 @@
 <section id="viewer" aria-label="远程桌面" hidden>
-  <header class="command">
+  <header class="command" id="viewer-toolbar">
     <div class="viewer-left">
       <a class="viewer-btn viewer-back" id="viewer-back" href="{{files_base}}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
@@ -30,6 +30,7 @@
           <span>文件传输</span>
         </a>
         <button type="button" class="viewer-btn" id="switch-monitor" hidden disabled>切换屏幕</button>
+        <button type="button" class="viewer-btn" id="rate-toggle" aria-expanded="false" aria-controls="rate-panel" hidden>码率</button>
         <button type="button" class="viewer-btn" id="smooth-mode" aria-pressed="false" title="降低视频码率，保持原始分辨率并优先保证帧率" disabled>流畅模式</button>
         <button type="button" class="viewer-btn" id="fullscreen">
           <span class="btn-label">进入全屏</span>
@@ -37,7 +38,16 @@
         <button type="button" class="viewer-btn" id="stop" disabled>结束控屏</button>
       </div>
     </div>
+    <button type="button" class="viewer-btn" id="toolbar-toggle" aria-controls="viewer-toolbar" aria-expanded="false" hidden>
+      <span>展开顶栏</span>
+      <svg class="chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </button>
   </header>
+  <div id="rate-panel" hidden>
+    <div id="rate-options" role="group" aria-label="视频目标码率"></div>
+    <span id="rate-state" role="status"></span>
+    <span id="rate-stats"></span>
+  </div>
   <div id="tools" hidden>
     <div class="shortcut-strip" role="group" aria-label="发送系统快捷键">
       <button type="button" data-shortcut="Escape" title="向远程桌面发送 Esc">Esc</button>

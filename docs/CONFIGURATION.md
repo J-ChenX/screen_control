@@ -30,6 +30,7 @@ bash deploy/build-next.sh "$out/next"
 | --- | --- |
 | `target/release/screen-control-next` 或 `.exe` | 目标设备的原生桌面服务 |
 | `$out/next/screen-control-next-fleet-wayland` | 启用 Next 桌面、剪贴板、传输和网络检测的 Linux 门户 |
+| `$out/next/VERSION` 和 `SHA256SUMS` | 本次组装的版本、源码提交和文件摘要。原生程序另用 [版本命令](VERSIONING.md) 核对 |
 | `$out/next/fleet/` | 与门户配套的工作台和文件页 |
 | `$out/next/direct/{linux,windows}/` | x86-64 设备间复制进程 |
 | `$out/next/probes/{linux,windows}/` | x86-64 一次性网络探针 |
@@ -44,6 +45,21 @@ Linux 用户服务读取 `~/.config/screen-control-next/service.env`。用 [serv
 - `SCREEN_CONTROL_NEXT_ADMIN_FILE` 指向独立随机凭据文件。Linux 模板使用 `~/.config/screen-control-next/operator`，仅当前用户可读，去掉首尾空白后至少 32 字节。每台设备使用不同凭据，不写入环境示例、命令历史或浏览器资源。
 - `SCREEN_CONTROL_NEXT_TTL` 范围为 2 到 300 秒，默认 300。`SCREEN_CONTROL_NEXT_FLEET` 可选，格式为门户的 `IPv4:端口`。省略后首页保留本机概览并隐藏门户文件入口。
 - Windows 使用 [安装脚本](../deploy/windows/install.ps1) 与交互桌面。请按[平台说明](../deploy/native-platforms.md)核实媒体运行时、图形会话、端口和锁屏影响。`SCREEN_CONTROL_NEXT_LAB=1` 仅用于隔离实验。
+
+### 默认视频码率
+
+每台被控端单独配置。可选值为 `10`、`15` 或 `20`，单位为 Mbps。未配置时使用常规档。修改后待租约空闲再重启该台原生服务。查看 `/status` 的 `defaultVideoMbps` 可确认配置，实际接收码率以动态画面下的浏览器统计为准。
+
+- Linux 在原生服务的环境文件或用户服务覆盖配置中设置 `SCREEN_CONTROL_NEXT_DEFAULT_MBPS=20`。撤销时删除这一项。
+- Windows 的启动器读取 `%LOCALAPPDATA%\ScreenControlNext\default-mbps` 文本文件，其中只写一个整数，例如 `20`。撤销时删除该文件。登录时若指定的 Tailscale 地址尚不可绑定，启动器最多等待 120 秒，期间不会改绑其他地址。
+
+默认值由发送端在生成第一帧前应用。旧版门户即使没有码率按钮，连接已配置的新版被控端时也会使用它的默认值。手动选档只影响当前会话。
+
+### Wayland 实体屏低延迟模式
+
+在使用 Mutter 实体屏的发送端，可在原生服务的用户级配置中单独设置 `SCREEN_CONTROL_NEXT_LOW_DELAY=1`。默认关闭。待本机租约空闲，重新加载用户服务配置并重启 `screen-control-next.service`。移除该项并按相同步骤重启可恢复默认行为。调整只影响这台发送端新建的实体屏会话，虚拟屏、X11 和 Windows 采集沿用原流程。
+
+该模式依赖 PipeWire 提供的单调时钟时间戳。已在 GNOME 46、PipeWire 1.0.5、GStreamer 1.24.2 的组合上测试。启用后按[低延迟验证步骤](../deploy/native-platforms.md#wayland-低延迟验证)复核浏览器播放、静止后恢复、实际码率和卡顿。目标帧率、传输尺寸和编码码率由原有策略控制。
 
 ## 私有四机门户
 

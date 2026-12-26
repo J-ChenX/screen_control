@@ -4,6 +4,7 @@ on:
   pull_request:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -41,6 +42,11 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            python -B ops/version.py check --tag "$GITHUB_REF_NAME"
+          else
+            python -B ops/version.py check
+          fi
           python -B ops/ci/check_public.py
           python -B ops/ci/plan.py
       - name: 检查范围选择的回归

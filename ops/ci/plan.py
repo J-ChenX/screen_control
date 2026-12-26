@@ -14,7 +14,8 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 MODULES = ("go", "web", "native", "operations")
 LANGUAGES = ("go", "javascript-typescript", "python", "rust", "actions")
-SHARED = {".mise.toml", "Makefile", "deploy/build-next.sh", "ops/ci/plan.py",
+SHARED = {"ops/version.py", "Cargo.toml", ".mise.toml", "Makefile",
+          "deploy/build-next.sh", "ops/ci/plan.py",
           "tests/operations/test_ci_plan.py", ".github/dependabot.yml"}
 SHA = re.compile(r"[0-9a-f]{40,64}\Z")
 LINK = re.compile(r"!?\[[^\]\n]*\]\(([^\s)]+)(?:\s+\"[^\"]*\")?\)")

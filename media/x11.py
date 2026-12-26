@@ -17,7 +17,7 @@ gi.require_version("GstWebRTC", "1.0")
 from gi.repository import Gio, GLib, Gst, GstSdp, GstWebRTC
 
 if "__file__" in globals():  # Rust prepends the shared filter for python -c.
-    from linux_video import desktop_video_rtp
+    from linux_video import desktop_video_rtp, set_video_quality
 
 
 LOGIN = "org.freedesktop.login1"
@@ -211,7 +211,7 @@ def tailnet_candidates(offer, remote_ip):
     return "".join(lines), candidates
 
 
-def stream(guard, seat, offer, listen, remote_ip=None):
+def stream(guard, seat, offer, listen, remote_ip=None, default_mbps=None):
     offer, candidates = tailnet_candidates(offer, remote_ip)
     payload = re.search(r"^a=rtpmap:(\d+) VP8/90000\s*$", offer, re.M | re.I)
     if not payload or not 96 <= int(payload[1]) <= 127:
@@ -226,6 +226,9 @@ def stream(guard, seat, offer, listen, remote_ip=None):
         f"! queue leaky=downstream max-size-buffers=1 ! {desktop_video_rtp(Gst, pt, normal_bitrate)} "
         "! webrtcbin name=peer bundle-policy=max-bundle"
     )
+    if default_mbps:
+        set_video_quality(pipeline.get_by_name("encoder"), normal_bitrate,
+                          {"smooth": False, "mbps": default_mbps})
     peer = pipeline.get_by_name("peer")
     # Leave room for SRTP/UDP/IP on the 1280-byte tunnel and negotiate RTX before answering.
     peer.emit("get-transceiver", 0).set_property("do-nack", True)
@@ -278,9 +281,7 @@ def stream(guard, seat, offer, listen, remote_ip=None):
             guard.require_shareable()
             event = json.loads(line)
             if event["type"] == "quality":
-                encoder = pipeline.get_by_name("encoder")
-                encoder.props.end_usage = "cbr" if event["smooth"] else "vbr"
-                encoder.props.target_bitrate = normal_bitrate // 2 if event["smooth"] else normal_bitrate
+                set_video_quality(pipeline.get_by_name("encoder"), normal_bitrate, event)
             else:
                 seat.send(event)
         except Exception as exc:
@@ -337,7 +338,7 @@ def main():
     seat = XSeat(request["monitor"])
     try:
         stream(guard, seat, request["sdp"], os.environ["SCREEN_CONTROL_NEXT_LISTEN"],
-               sys.argv[1] if len(sys.argv) > 1 else None)
+               sys.argv[1] if len(sys.argv) > 1 else None, request.get("defaultVideoMbps"))
     finally:
         seat.release_all()
         seat.display.close()

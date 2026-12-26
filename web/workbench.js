@@ -107,14 +107,22 @@ const zoomOutBtn = byId("zoom-out");
 const zoomInBtn = byId("zoom-in");
 const fitBtn = byId("fit-btn");
 const viewerBack = byId("viewer-back");
+const toolbarToggle = byId("toolbar-toggle");
 let zoomMode = "fit";
 let manualZoom = 100;
 let renderedDpr = 0;
 const smoothBtn = byId("smooth-mode");
 const switchMonitor = byId("switch-monitor");
+const rateToggle = byId("rate-toggle");
+const ratePanel = byId("rate-panel");
+const rateOptions = byId("rate-options");
 let smooth = false;
+let selectedRate = 0, appliedRate = 0, rates = [0];
+let badSamples = 0, goodSamples = 0, lastVideoStats;
 
 if (portal) {
+    // Keep the connection prompt below wrapped controls and inside the fullscreen element.
+    stage.append(byId("portal-overlay"));
     viewer.hidden = false;
     viewer.dataset.state = "idle";
 }
@@ -177,43 +185,113 @@ function postInput(lease, event) {
                lease.stream ? {stream:lease.stream, event} : event);
 }
 
-async function setSmooth(enabled) {
+function showRates(open) {
+    ratePanel.hidden = !open;
+    rateToggle.setAttribute("aria-expanded", String(open));
+}
+rateToggle.onclick = () => showRates(ratePanel.hidden);
+
+function renderQuality() {
+    smoothBtn.setAttribute("aria-pressed", String(smooth));
+    for (const button of rateOptions.children) {
+        button.disabled = smoothBtn.disabled;
+        button.setAttribute("aria-pressed", String(!smooth && Number(button.value) === selectedRate));
+    }
+    const limited = appliedRate !== selectedRate;
+    const label = appliedRate ? appliedRate + " Mbps" : "常规";
+    byId("rate-state").textContent = smooth ? "流畅模式" :
+        limited ? "网络波动，暂用" + label : selectedRate ? "网络不稳时自动降档" : "";
+    rateToggle.textContent = smooth || !selectedRate ? "码率" : (limited ? "↓ " : "") + label;
+}
+
+function resetQuality() {
+    smooth = false;
+    selectedRate = appliedRate = badSamples = goodSamples = 0;
+    rates = [0];
+    lastVideoStats = undefined;
+    smoothBtn.disabled = true;
+    rateToggle.hidden = true;
+    rateOptions.replaceChildren();
+    byId("rate-stats").textContent = "";
+    showRates(false);
+    renderQuality();
+}
+
+function offerRates(offered) {
+    if (!Array.isArray(offered)) return;
+    rates = [0, ...[10, 15, 20].filter(rate => offered.includes(rate))];
+    if (rates.length === 1) return;
+    for (const rate of rates) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "viewer-btn";
+        button.textContent = rate ? rate + " Mbps" : "常规";
+        button.value = String(rate);
+        button.onclick = () => setQuality(false, rate);
+        rateOptions.append(button);
+    }
+    rateToggle.hidden = false;
+    renderQuality();
+}
+
+async function setQuality(enabled, rate, automatic = false) {
+    if (!inputReady() || smoothBtn.disabled || !rates.includes(rate)) return;
     const lease = session, pc = peer;
     smoothBtn.disabled = true;
+    renderQuality();
     try {
-        await postInput(lease, {type:"quality", smooth:enabled});
+        const event = {type:"quality", smooth:enabled};
+        if (!enabled && rate) event.mbps = rate;
+        if (automatic) event.automatic = true;
+        await postInput(lease, event);
         if (pc !== peer || closing) return;
         smooth = enabled;
-        smoothBtn.setAttribute("aria-pressed", String(smooth));
-        byId("viewer-message").textContent = "";
-        resetIdleTimer(lease);
+        appliedRate = rate;
+        if (!automatic) {
+            selectedRate = rate;
+            byId("viewer-message").textContent = "";
+            resetIdleTimer(lease);
+        }
     } catch (err) {
         if (pc === peer) byId("viewer-message").textContent = "画质切换失败：" + err.message;
     } finally {
-        if (pc === peer && !closing) smoothBtn.disabled = false;
+        if (pc === peer && !closing) {
+            badSamples = goodSamples = 0;
+            smoothBtn.disabled = false;
+            renderQuality();
+        }
     }
 }
 smoothBtn.onclick = async () => {
-    if (!inputReady() || smoothBtn.disabled) return;
-    await setSmooth(!smooth);
+    await setQuality(!smooth, selectedRate);
     if (inputReady()) video.focus({preventScroll:true});
 };
 function showTools(show) {
     byId("tools").hidden = !show;
     byId("tool-toggle").setAttribute("aria-expanded",String(show));
-    viewer.classList.toggle("tools-open", show);
     if (!show) {
         byId("mobile-keys").hidden = true;
         byId("type-button").setAttribute("aria-expanded","false");
     }
 }
 byId("tool-toggle").onclick = () => showTools(byId("tools").hidden);
+function collapseToolbar(collapsed) {
+    viewer.classList.toggle("toolbar-collapsed", collapsed);
+    toolbarToggle.setAttribute("aria-expanded", String(!collapsed));
+    toolbarToggle.querySelector("span").textContent = collapsed ? "展开顶栏" : "收起顶栏";
+    showRates(false);
+    showTools(false);
+}
+toolbarToggle.onclick = () => collapseToolbar(!viewer.classList.contains("toolbar-collapsed"));
 function immersive(on) {
+    // A delayed fullscreenchange must not undo an expansion during entry.
+    if (on && viewer.classList.contains("immersive")) return;
     viewer.classList.toggle("immersive", on);
+    toolbarToggle.hidden = !on;
+    collapseToolbar(on);
     const label = byId("fullscreen").querySelector(".btn-label");
     if (label) label.textContent = on ? "退出全屏" : "进入全屏";
     else byId("fullscreen").textContent = on ? "退出全屏" : "进入全屏";
-    showTools(false);
 }
 document.addEventListener("fullscreenchange", () => immersive(document.fullscreenElement === viewer));
 byId("fullscreen").onclick = async () => {
@@ -223,6 +301,7 @@ byId("fullscreen").onclick = async () => {
     try { await viewer.requestFullscreen(); } catch { /* The viewer fills the page on mobile as well. */ }
 };
 document.addEventListener("keydown", e => {
+    if (e.key === "Escape") showRates(false);
     if (e.key === "Escape" && !document.fullscreenElement && viewer.classList.contains("immersive")) immersive(false);
 });
 byId("type-button").onclick = () => {
@@ -231,6 +310,47 @@ byId("type-button").onclick = () => {
     byId("type-button").setAttribute("aria-expanded",String(!field.hidden));
     if (!field.hidden) byId("letters").focus();
 };
+// WebRTC counters are cumulative. Compare only adjacent samples of the same track.
+function videoDelta(now, prev) {
+    if (!now || !prev || now.id !== prev.id || now.ssrc !== prev.ssrc) return null;
+    const ms = now.timestamp - prev.timestamp;
+    if (!(ms >= 250 && ms <= 3000)) return null;
+    const delta = name => now[name] - prev[name];
+    const bytes = delta("bytesReceived"), packets = delta("packetsReceived");
+    if (!(bytes >= 0 && packets >= 0)) return null;
+    const repairs = Math.max(0, delta("retransmittedBytesReceived") || 0);
+    const fec = Math.max(0, delta("fecBytesReceived") || 0);
+    const lost = Math.max(0, delta("packetsLost")); // Late packets can reduce this counter.
+    const decoded = delta("framesDecoded");
+    return {
+        mbps: Math.max(0, bytes - repairs - fec) * 8 / (ms * 1000),
+        loss: lost * 100 / (packets + lost),
+        retry: repairs * 100 / bytes,
+        decode: decoded > 0 ? 1000 * delta("totalDecodeTime") / decoded : NaN,
+        packets, ms
+    };
+}
+
+// Bound the selected profile on sustained congestion. A static desktop cannot
+// demonstrate spare capacity. Don't raise the rate from an idle sample.
+function adaptRate(sample, rtt) {
+    if (!inputReady() || !selectedRate || smooth || smoothBtn.disabled || !sample ||
+        !Number.isFinite(sample.loss)) {
+        badSamples = goodSamples = 0;
+        return;
+    }
+    const congested = sample.loss >= 2 || rtt >= 200;
+    const healthy = sample.loss < 0.5 && rtt < 140 && sample.packets >= 30;
+    badSamples = congested ? badSamples + sample.ms : 0;
+    goodSamples = healthy ? goodSamples + sample.ms : 0;
+    const index = rates.indexOf(appliedRate);
+    if (badSamples >= 2500 && index > 0) {
+        void setQuality(false, rates[index - 1], true);
+    } else if (goodSamples >= 9500 && appliedRate < selectedRate) {
+        void setQuality(false, rates[index + 1], true);
+    }
+}
+
 let updatingStats = false;
 async function updateStats() {
     if (!session || !peer || viewer.hidden) return;
@@ -249,10 +369,21 @@ async function updateStats() {
         const transport = [...reports.values()].find(s => s.type === "transport" && s.selectedCandidatePairId);
         const pair = reports.get(transport?.selectedCandidatePairId);
         const remote = reports.get(pair?.remoteCandidateId);
+        const sample = videoDelta(input, lastVideoStats);
+        lastVideoStats = input;
+        const rtt = pair?.currentRoundTripTime * 1000;
         const network = [];
         if (remote?.protocol) network.push(remote.protocol.toUpperCase());
-        if (Number.isFinite(pair?.currentRoundTripTime)) network.push("往返 " + Math.round(pair.currentRoundTripTime * 1000) + " ms");
+        if (sample) network.push(sample.mbps.toFixed(1) + " Mbps");
+        if (Number.isFinite(rtt)) network.push("往返 " + Math.round(rtt) + " ms");
         byId("transport-info").textContent = network.join(" · ");
+        const detail = [...network];
+        if (Number.isFinite(sample?.loss)) detail.push("丢包 " + sample.loss.toFixed(2) + "%");
+        if (Number.isFinite(sample?.retry) && input.retransmittedBytesReceived != null)
+            detail.push("重传 " + sample.retry.toFixed(1) + "%");
+        if (Number.isFinite(sample?.decode)) detail.push("解码 " + sample.decode.toFixed(1) + " ms");
+        byId("rate-stats").textContent = detail.join(" · ");
+        adaptRate(sample, rtt);
     } catch { /* The peer can close during the asynchronous stats call. */ }
     finally { updatingStats = false; }
 }
@@ -284,9 +415,7 @@ async function release() {
     switchMonitor.disabled = true;
     switchMonitor.hidden = true;
     zoomValue.textContent = "—";
-    smooth = false;
-    smoothBtn.disabled = true;
-    smoothBtn.setAttribute("aria-pressed", "false");
+    resetQuality();
     byId("viewer-message").textContent = "";
     byId("stream-info").textContent = "";
     byId("transport-info").textContent = "";
@@ -332,14 +461,12 @@ async function connectScreen(lease, attempt, monitor) {
     // Keep the previous ICE connection alive until the agent has accepted the switch.
     const previous = peer;
     const pc = peer = new RTCPeerConnection({iceServers:[]});
-    const restoreSmooth = smooth;
+    const restoreSmooth = smooth, restoreRate = selectedRate;
     let supportsSmooth = false, firstFrame = false;
     viewer.dataset.state = "connecting";
     statusText.textContent = previous ? "正在切换屏幕" : "正在连接";
     video.srcObject = null;
-    smooth = false;
-    smoothBtn.disabled = true;
-    smoothBtn.setAttribute("aria-pressed", "false");
+    resetQuality();
     switchMonitor.disabled = true;
     pending.length = 0;
     clearLocalInput();
@@ -351,9 +478,12 @@ async function connectScreen(lease, attempt, monitor) {
         viewer.dataset.state = "live";
         statusText.textContent = "已连接";
         smoothBtn.disabled = !supportsSmooth;
+        renderQuality();
         switchMonitor.disabled = switchMonitor.hidden;
         sizeVideo(); updateStats(); video.focus({preventScroll:true});
-        if (restoreSmooth && supportsSmooth) void setSmooth(true);
+        if (previous && supportsSmooth && (restoreSmooth || restoreRate !== selectedRate)) {
+            void setQuality(restoreSmooth, rates.includes(restoreRate) ? restoreRate : 0);
+        }
     }
     pc.addTransceiver("video",{direction:"recvonly"});
     pc.onconnectionstatechange = () => {
@@ -373,11 +503,18 @@ async function connectScreen(lease, attempt, monitor) {
         await gather(pc);
         if (attempt !== generation) return;
         const answer = await api("/session/"+lease.id+"/offer","POST",lease.capability,
-                                 {sdp:pc.localDescription.sdp, monitor});
+                                 {sdp:pc.localDescription.sdp, monitor, adaptiveVideo:typeof pc.getStats === "function"});
         if (attempt !== generation) return;
         if (monitor && (answer.selected !== monitor || !answer.stream)) throw Error("目标未能切换到所选屏幕。");
         lease.stream = answer.stream;
         supportsSmooth = answer.smoothMode === true;
+        if (supportsSmooth) {
+            offerRates(answer.videoRatesMbps);
+            if (rates.includes(answer.defaultVideoMbps)) {
+                selectedRate = appliedRate = answer.defaultVideoMbps;
+                renderQuality();
+            }
+        }
         lease.followNumLock = answer.followNumLock === true;
         const monitors = answer.monitors || [];
         const current = monitors.findIndex(m => m.id === answer.selected);

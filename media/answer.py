@@ -12,10 +12,11 @@ gi.require_version("GstWebRTC", "1.0")
 from gi.repository import GLib, Gst, GstSdp, GstWebRTC
 
 if "__file__" in globals():  # Rust prepends the shared filter for python -c.
-    from linux_video import desktop_video_rtp
+    from linux_video import desktop_video_rtp, immediate_playout, set_video_quality
 
 Gst.init(None)
-offer = json.loads(sys.stdin.readline())
+request = json.loads(sys.stdin.readline())
+offer = request["sdp"] if isinstance(request, dict) else request
 payload = re.search(r"^a=rtpmap:(\d+) VP8/90000\s*$", offer, re.M | re.I)
 if not payload or not 96 <= int(payload[1]) <= 127:
     sys.exit("浏览器缺少 VP8")
@@ -30,12 +31,27 @@ if len(sys.argv) == 4:
     width, height = map(int, sys.argv[2:])
     source_caps += f",width={width},height={height}"
 normal_bitrate = 3_500_000 if listen else 1_200_000
+# Only opt in on a physical Mutter monitor with monotonic capture timestamps.
+low_delay = len(sys.argv) == 2 and os.environ.get("SCREEN_CONTROL_NEXT_LOW_DELAY") == "1"
+playout = immediate_playout(offer, pt) if low_delay else None
 # A static Wayland desktop may have no further damage after a lost first frame.
 pipeline = Gst.parse_launch(
-    f"pipewiresrc path={node} do-timestamp=true keepalive-time=250 ! queue leaky=downstream max-size-buffers=1 "
-    f"! {source_caps} ! {desktop_video_rtp(Gst, pt, normal_bitrate)} "
+    f"pipewiresrc name=capture path={node} do-timestamp=true keepalive-time=250 ! queue leaky=downstream max-size-buffers=1 "
+    f"! {source_caps} ! {desktop_video_rtp(Gst, pt, normal_bitrate, playout=playout)} "
     "! webrtcbin name=peer bundle-policy=max-bundle"
 )
+if isinstance(request, dict) and request.get("defaultVideoMbps"):
+    set_video_quality(pipeline.get_by_name("encoder"), normal_bitrate,
+                      {"smooth": False, "mbps": request["defaultVideoMbps"]})
+if low_delay:
+    # Mutter already paces the stream. A second GstBaseSrc clock wait would
+    # carry the age of the first PipeWire frame into every subsequent frame.
+    capture = pipeline.get_by_name("capture")
+    capture.set_property("stream-properties", Gst.Structure.new_from_string(
+        "props,stream.is-live=(string)false"))
+    pipeline.use_clock(Gst.SystemClock.obtain())
+if playout:
+    pipeline.get_by_name("video_pay").emit("add-extension", playout)
 peer = pipeline.get_by_name("peer")
 # Leave room for SRTP/UDP/IP on the 1280-byte tunnel and negotiate RTX before answering.
 peer.emit("get-transceiver", 0).set_property("do-nack", True)
@@ -75,9 +91,7 @@ def read_control(_, condition):
         event = json.loads(sys.stdin.readline())
         if event["type"] != "quality":
             raise ValueError("未知媒体命令")
-        encoder = pipeline.get_by_name("encoder")
-        encoder.props.end_usage = "cbr" if event["smooth"] else "vbr"
-        encoder.props.target_bitrate = normal_bitrate // 2 if event["smooth"] else normal_bitrate
+        set_video_quality(pipeline.get_by_name("encoder"), normal_bitrate, event)
     except Exception as exc:
         print(exc, file=sys.stderr)
         print("false", flush=True)
@@ -91,7 +105,8 @@ _, message = GstSdp.SDPMessage.new()
 if GstSdp.sdp_message_parse_buffer(offer.encode(), message) != GstSdp.SDPResult.OK:
     sys.exit("无效的 SDP")
 try:
-    pipeline.set_state(Gst.State.PLAYING)
+    # Negotiate before starting capture in low-delay mode.
+    pipeline.set_state(Gst.State.READY if low_delay else Gst.State.PLAYING)
     remote = GstWebRTC.WebRTCSessionDescription.new(GstWebRTC.WebRTCSDPType.OFFER, message)
     promise = Gst.Promise.new()
     peer.emit("set-remote-description", remote, promise)
@@ -104,6 +119,12 @@ try:
     promise = Gst.Promise.new()
     peer.emit("set-local-description", answer, promise)
     promise.wait()
+    if low_delay:
+        # PipeWire PTS and the keepalive clock are absolute monotonic times.
+        # Make running time use that same origin throughout the RTP pipeline.
+        pipeline.set_start_time(Gst.CLOCK_TIME_NONE)
+        pipeline.set_base_time(0)
+        pipeline.set_state(Gst.State.PLAYING)
     GLib.idle_add(send_answer)
     loop.run()
 finally:

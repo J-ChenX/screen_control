@@ -3,6 +3,7 @@ mod backend;
 mod desktop;
 mod input;
 mod session;
+mod version;
 
 use axum::{
     Json, Router,
@@ -16,7 +17,7 @@ use backend::Backend;
 use input::Input;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use session::{Lease, Request};
+use session::{Lease, Request, VideoOffer};
 use std::{
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
     sync::Arc,
@@ -29,6 +30,7 @@ struct Agent {
     admin: String,
     lifetime: Duration,
     backend: Backend,
+    default_mbps: Option<u8>,
     lease: Mutex<Option<Lease>>,
 }
 type Shared = Arc<Agent>;
@@ -44,7 +46,10 @@ fn bearer(headers: &HeaderMap) -> Api<&str> {
 async fn status(State(agent): State<Shared>) -> Json<Value> {
     let slot = agent.lease.lock().await;
     let occupied = slot.as_ref().is_some_and(|lease| !lease.done.is_finished());
-    Json(json!({ "occupied": occupied, "leaseSeconds": agent.lifetime.as_secs() }))
+    Json(json!({
+        "occupied": occupied, "leaseSeconds": agent.lifetime.as_secs(),
+        "defaultVideoMbps": agent.default_mbps
+    }))
 }
 
 #[derive(Deserialize)]
@@ -84,22 +89,17 @@ async fn access(agent: &Agent, id: &str, headers: &HeaderMap) -> Api<mpsc::Sende
     Ok(lease.requests.clone())
 }
 
-#[derive(Deserialize)]
-struct Offer {
-    sdp: String,
-    monitor: Option<String>,
-}
-
 async fn offer(
     State(agent): State<Shared>,
     Path(id): Path<String>,
     ConnectInfo(source): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
-    Json(body): Json<Offer>,
+    Json(mut body): Json<VideoOffer>,
 ) -> Api<Json<Value>> {
     let tx = access(&agent, &id, &headers).await?;
+    body.default_mbps = agent.default_mbps;
     let (reply, answer) = oneshot::channel();
-    tx.try_send(Request::Offer(body.sdp, body.monitor, source.ip(), reply))
+    tx.try_send(Request::Offer(body, source.ip(), reply))
         .map_err(|_| StatusCode::CONFLICT)?;
     let answer = answer
         .await
@@ -112,6 +112,8 @@ async fn offer(
         "selected": answer.media.selected,
         "stream": answer.stream,
         "smoothMode": true,
+        "videoRatesMbps": input::VIDEO_RATES_MBPS,
+        "defaultVideoMbps": agent.default_mbps,
         "followNumLock": true,
     })))
 }
@@ -207,8 +209,23 @@ fn render_desktop(
         .replace("{{live}}", if lab { "false" } else { "true" })
 }
 
+fn default_rate(value: Option<&str>) -> Result<Option<u8>, &'static str> {
+    value
+        .map(|raw| {
+            raw.parse::<u8>()
+                .ok()
+                .filter(|rate| input::VIDEO_RATES_MBPS.contains(rate))
+                .ok_or("SCREEN_CONTROL_NEXT_DEFAULT_MBPS 仅支持 10、15 或 20")
+        })
+        .transpose()
+}
+
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--version")) {
+        println!("{}", version::info());
+        return Ok(());
+    }
     let lab = std::env::var("SCREEN_CONTROL_NEXT_LAB").as_deref() == Ok("1");
     let backend = Backend::detect(lab)?;
     let address = if lab {
@@ -230,6 +247,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let agent = Arc::new(Agent {
         admin: admin.to_owned(),
         backend,
+        default_mbps: default_rate(
+            std::env::var("SCREEN_CONTROL_NEXT_DEFAULT_MBPS")
+                .ok()
+                .as_deref(),
+        )?,
         lifetime: Duration::from_secs(ttl),
         lease: Mutex::default(),
     });
@@ -292,6 +314,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .route("/desktop", get(move || async move { desktop_page }))
         .route("/status", get(status))
+        .route("/version", get(version::read))
         .route("/session", post(open))
         .route("/session/{id}", delete(revoke))
         .route("/session/{id}/offer", post(offer))
@@ -327,6 +350,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_rate_is_host_configuration() {
+        assert_eq!(default_rate(None), Ok(None));
+        for rate in input::VIDEO_RATES_MBPS {
+            assert_eq!(default_rate(Some(&rate.to_string())), Ok(Some(rate)));
+        }
+        for bad in ["", "0", "-1", "21", "20 Mbps"] {
+            assert!(default_rate(Some(bad)).is_err());
+        }
+        let offer: VideoOffer =
+            serde_json::from_str(r#"{"sdp":"test","defaultVideoMbps":200}"#).unwrap();
+        assert_eq!(offer.default_mbps, None);
+    }
 
     fn headers(secret: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -386,6 +423,7 @@ mod tests {
         let agent = Arc::new(Agent {
             admin: "operator".into(),
             backend: Backend::detect(true).unwrap(),
+            default_mbps: None,
             lifetime: Duration::from_secs(30),
             lease: Mutex::new(Some(lease)),
         });

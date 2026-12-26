@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-live="true">
+<html lang="zh-CN" data-live="true" data-version="{{version}}" data-revision="{{revision}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -38,8 +38,15 @@
   <div class="fleet-grid">
     <section class="panel devices-panel" aria-labelledby="devices-title">
       <div class="panel-head">
-        <h2 id="devices-title">登记设备</h2>
-        <span class="panel-sub">选择在线电脑打开桌面或传输文件</span>
+        <div class="network-heading">
+          <h2 id="devices-title">登记设备</h2>
+          <span class="panel-sub mobile-hide">选择在线电脑打开桌面或传输文件</span>
+        </div>
+        <button type="button" id="check-versions" disabled>查看版本</button>
+      </div>
+      <div id="version-report" hidden>
+        <p id="version-status" role="status"></p>
+        <div id="portal-build"></div>
       </div>
       <div id="list" class="device-list" aria-label="设备列表"></div>
     </section>
@@ -77,6 +84,7 @@
           <span class="status-indicator state"></span>
         </div>
         <p class="meta"></p>
+        <div class="agent-build" hidden></div>
       </div>
     </div>
     <div class="actions">

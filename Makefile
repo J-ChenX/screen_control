@@ -1,7 +1,7 @@
 SHELL := /bin/bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := test
-.PHONY: setup test verify check test-native test-go test-web test-browser test-prototype test-schedule test-installed-guard
+.PHONY: version setup test verify check test-native test-go test-web test-browser test-prototype test-schedule test-installed-guard
 
 # Linux development only. These targets never install a service or contact registered devices.
 setup:
@@ -15,7 +15,11 @@ test: check test-native test-schedule
 
 verify: test test-go test-web
 
+version:
+	python3 -B ops/version.py show
+
 check:
+	python3 -B ops/version.py check
 	git diff --check
 	git diff --cached --check
 	python3 -B ops/ci/check_public.py

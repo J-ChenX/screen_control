@@ -60,7 +60,7 @@ func desktopHosts() (map[string]netip.Addr, error) {
 
 // Attach only to the private fleet handler. The existing middleware checks Origin
 // and resolves the actual socket peer against the registered Tailscale devices.
-func (s *Server) WithWaylandDesktops(next http.Handler) http.Handler {
+func (s *Server) WithWaylandDesktops(next http.Handler, version, revision string) http.Handler {
 	hosts, err := desktopHosts()
 	if err != nil {
 		panic(err)
@@ -68,18 +68,20 @@ func (s *Server) WithWaylandDesktops(next http.Handler) http.Handler {
 	root := http.NewServeMux()
 	s.registerDirectFiles(root)
 	s.registerClipboard(root, hosts["lerrem"])
+	agents := make(map[string]*waylandBridge)
 	for id, ip := range hosts {
 		port := "18445"
 		if id == "nix" {
 			port = "8445"
 		}
-		s.registerWaylandDesktop(root, id, "http://"+net.JoinHostPort(ip.String(), port))
+		agents[id] = s.registerWaylandDesktop(root, id, "http://"+net.JoinHostPort(ip.String(), port))
 	}
+	root.Handle("/api/v1/versions", s.versionHandler(buildInfo{Version: version, Revision: revision}, agents))
 	root.Handle("/", next)
 	return root
 }
 
-func (s *Server) registerWaylandDesktop(root *http.ServeMux, target, address string) {
+func (s *Server) registerWaylandDesktop(root *http.ServeMux, target, address string) *waylandBridge {
 	dir := os.Getenv("CREDENTIALS_DIRECTORY")
 	if !filepath.IsAbs(dir) {
 		panic("missing absolute CREDENTIALS_DIRECTORY")
@@ -117,6 +119,7 @@ func (s *Server) registerWaylandDesktop(root *http.ServeMux, target, address str
 	mux.HandleFunc("POST "+prefix+"/session/{id}/input", handle)
 	mux.HandleFunc("DELETE "+prefix+"/session/{id}", handle)
 	root.Handle(prefix+"/", s.withHeaders(mux))
+	return b
 }
 
 func (b *waylandBridge) call(ctx context.Context, method, path, token string, body []byte) ([]byte, int, error) {

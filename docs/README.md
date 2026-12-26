@@ -3,6 +3,7 @@
 | 目标 | 文档 |
 | --- | --- |
 | 了解项目或只试用页面 | [项目首页](../README.md) · [离线原型](USAGE.md#前端交互原型与旧版对照) |
+| 查运行版本、准备发布 | [版本与设备核对](VERSIONING.md) · [变更记录](../CHANGELOG.md) |
 | 已有旧部署，准备升级 | [变化、迁移和回退](UPGRADE.md) |
 | 构建或准备私有配置 | [配置说明](CONFIGURATION.md) · [各平台安装与诊断](../deploy/native-platforms.md) |
 | 使用工作台 | [桌面](USAGE.md#四台实机工作台) · [剪贴板](USAGE.md#剪贴板管理) · [文件复制](USAGE.md#设备间文件复制) · [网络检测](USAGE.md#整五分钟检测与中继恢复) |

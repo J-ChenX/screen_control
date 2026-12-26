@@ -6,9 +6,12 @@ portal=${1:?pass the installed bridge portal directory}
 output=${2:?pass a new release directory}
 test -f "$portal/index.html"
 test -d "$portal/assets"
+stamp=$(python3 "$root/ops/version.py" show)
+read -r version revision <<< "$stamp"
 mkdir "$output"
 cp -r "$portal/assets" "$output/assets"
 cp "$root/web/logo.svg" "$root/web/workbench.css" "$root/web/workbench.js" "$root/web/fleet/"{index.html,fleet.css,fleet.js,clipboard.html,clipboard.css,clipboard.js,clipboard-history.js,desktop.css,wayland-navigation.js} "$output/"
+sed -i "s/{{version}}/$version/g; s/{{revision}}/$revision/g" "$output/index.html"
 for device in echova nix jiang-chenx lerrem; do
     mkdir -p "$output/devices/$device"
     sed 's|</head>|<link rel="stylesheet" href="/desktop.css">\n  <script src="/wayland-navigation.js"></script>\n  </head>|' \

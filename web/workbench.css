@@ -861,7 +861,7 @@ html[data-portal-target] #viewer {
   transition: transform var(--dur) var(--ease-out);
 }
 
-#viewer #tool-toggle[aria-expanded="true"] .chevron {
+#viewer .viewer-btn[aria-expanded="true"] .chevron {
   transform: rotate(180deg);
 }
 
@@ -872,6 +872,9 @@ html[data-portal-target] #viewer {
 }
 
 #viewer #smooth-mode[aria-pressed="true"],
+#viewer #rate-toggle[aria-expanded="true"],
+#viewer #rate-options [aria-pressed="true"],
+#viewer #toolbar-toggle[aria-expanded="false"],
 #viewer #tool-toggle[aria-expanded="true"],
 #viewer #type-button[aria-expanded="true"] {
   background: rgba(69, 209, 173, 0.16);
@@ -902,7 +905,8 @@ html[data-portal-target] #viewer {
   outline: none;
 }
 
-#tools {
+#tools,
+#rate-panel {
   flex: none;
   display: flex;
   align-items: center;
@@ -912,6 +916,44 @@ html[data-portal-target] #viewer {
   background: #10262d;
   border-bottom: 1px solid var(--viewer-line);
   font-size: var(--text-sm);
+}
+
+#rate-panel {
+  font-variant-numeric: tabular-nums;
+  color: var(--viewer-muted);
+}
+
+#rate-options {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#rate-stats {
+  margin-inline-start: auto;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+#viewer .command:has(#rate-toggle:not([hidden])) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+
+#viewer .command:has(#rate-toggle:not([hidden])) .viewer-left {
+  flex: 1 1 280px;
+}
+
+@media (max-width: 1340px) {
+  #viewer .command:has(#rate-toggle:not([hidden])) .viewer-telemetry {
+    display: none;
+  }
+}
+
+@media (max-width: 1120px) {
+  #viewer .command:has(#rate-toggle:not([hidden])) .zoom-control > :not(#fit-btn) {
+    display: none;
+  }
 }
 
 .shortcut-strip {
@@ -1042,9 +1084,9 @@ video.native {
 
 /* Direct dark reconnect prompt for portal Wayland viewer (replaces white landing page) */
 .portal-overlay {
-  position: fixed;
-  inset: 46px 0 0 0;
-  z-index: 25;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1055,9 +1097,10 @@ video.native {
   transition: opacity 180ms var(--ease-out);
 }
 
-#viewer[data-state="connecting"] ~ .portal-overlay,
-#viewer[data-state="live"] ~ .portal-overlay {
+#viewer[data-state="connecting"] .portal-overlay,
+#viewer[data-state="live"] .portal-overlay {
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
 }
 
@@ -1139,92 +1182,76 @@ video.native {
   display: none;
 }
 
-#viewer.immersive .viewer-left,
-#viewer.immersive .zoom-control,
-#viewer.immersive .viewer-telemetry,
-#viewer.immersive .commands > :where(:not(#fullscreen, #switch-monitor)) {
-  display: none;
-}
-
-#viewer.immersive .command {
-  position: absolute;
-  top: max(10px, env(safe-area-inset-top, 10px));
-  right: max(12px, env(safe-area-inset-right, 12px));
-  z-index: 2;
-  min-height: 0;
-  padding: 0;
-  background: transparent;
-  border: 0;
-}
-
-#viewer.immersive #fullscreen {
-  background: rgba(13, 32, 38, 0.78);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-color: rgba(215, 236, 238, 0.24);
-  opacity: 0.72;
-}
-
-#viewer.immersive #fullscreen:hover,
-#viewer.immersive #fullscreen:focus-visible {
-  opacity: 1;
-  background: rgba(13, 32, 38, 0.96);
-}
-
 @media (pointer: coarse) and (max-width: 720px), (pointer: coarse) and (max-height: 500px) {
-  #viewer #tool-toggle,
-  #viewer.immersive .zoom-control {
+  #viewer #tool-toggle {
     display: inline-flex;
-  }
-
-  #viewer.immersive .zoom-control > :not(#fit-btn) {
-    display: none;
   }
 
   #viewer #tools {
     display: flex;
   }
+}
 
-  #viewer.immersive:not(.tools-open) .commands > :not(#tool-toggle, #switch-monitor) {
-    display: none;
-  }
+/* Keep the toggle in the top right. Only the compact controls cover the video. */
+#viewer.immersive:not(.toolbar-collapsed) .command {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding-top: max(6px, env(safe-area-inset-top));
+  gap: 6px;
+}
 
-  #viewer.immersive:not(.tools-open) #tool-toggle {
-    display: inline-flex;
-    background: rgba(13, 32, 38, 0.78);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border-color: rgba(215, 236, 238, 0.24);
-    opacity: 0.72;
-  }
+#viewer.immersive .viewer-host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
-  #viewer.immersive:not(.tools-open) #tool-toggle:hover,
-  #viewer.immersive:not(.tools-open) #tool-toggle:focus-visible {
-    opacity: 1;
-    background: rgba(13, 32, 38, 0.96);
-  }
+#viewer.immersive .viewer-meta {
+  flex: 1;
+}
 
-  #viewer.immersive.tools-open .command {
-    position: static;
-    min-height: 46px;
-    padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left));
-    background: var(--viewer-bar);
-    border-bottom: 1px solid var(--viewer-line);
-  }
+#viewer.toolbar-collapsed .viewer-left,
+#viewer.toolbar-collapsed .zoom-control,
+#viewer.toolbar-collapsed .viewer-telemetry,
+#viewer.toolbar-collapsed .commands > :not(#fullscreen, #switch-monitor) {
+  display: none;
+}
 
-  #viewer.immersive.tools-open .viewer-left {
-    display: flex;
-  }
-
-  #viewer.immersive.tools-open .commands > button {
-    display: inline-flex;
-  }
+#viewer.toolbar-collapsed .command {
+  position: absolute;
+  top: max(2px, env(safe-area-inset-top));
+  right: max(7px, env(safe-area-inset-right));
+  z-index: 2;
+  min-height: 0;
+  padding: 4px;
+  gap: 6px;
+  border: 1px solid var(--viewer-line);
+  border-radius: 12px;
 }
 
 /* Responsive adjustments */
+@media (max-width: 1400px) {
+  #viewer.immersive .viewer-telemetry {
+    display: none;
+  }
+}
+
 @media (max-width: 1180px) {
   .viewer-telemetry {
     display: none;
+  }
+
+  #viewer.immersive:not(.toolbar-collapsed) .command {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  #viewer.immersive:not(.toolbar-collapsed) .viewer-right {
+    grid-area: 2 / 1 / auto / -1;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #viewer.immersive .commands {
+    display: contents;
   }
 }
 
@@ -1291,11 +1318,11 @@ video.native {
 
   .viewer-meta,
   #viewer .viewer-back span,
-  #viewer .commands a.legacy {
+  #viewer:not(.immersive) .commands a.legacy {
     display: none;
   }
 
-  #viewer .tools-files-link {
+  #viewer:not(.immersive) .tools-files-link {
     display: inline-flex;
   }
 

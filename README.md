@@ -11,12 +11,13 @@
 
 **Next 是 Screen Control 在同一仓库中的新一代实现。** 原生桌面由 Rust 管理独占租约和输入，画面通过 WebRTC 传输。Go 门户沿用登记设备身份，双栏文件页和兼容桌面复用原有桥接组件。旧版用户请先阅读[升级和回退说明](docs/UPGRADE.md)。
 
-[使用指南](docs/USAGE.md) · [配置与构建](docs/CONFIGURATION.md) · [文档导航](docs/README.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
+[使用指南](docs/USAGE.md) · [配置与构建](docs/CONFIGURATION.md) · [文档导航](docs/README.md) · [版本管理](docs/VERSIONING.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md) · [安全政策](SECURITY.md)
 
 ## 选择入口
 
 | 想做的事 | 从这里开始 | 前置条件 |
 | --- | --- | --- |
+| 核对设备版本 | 工作台「登记设备」→「查看版本」，或在设备上用 `--version` 查看安装文件 | [版本、指纹与升级步骤](docs/VERSIONING.md) |
 | 体验页面和交互 | 下载后打开 [web/prototype/index.html](web/prototype/index.html) | 浏览器，内置样例数据 |
 | 验证代码 | 执行下方开发检查 | Linux、固定工具链、锁定依赖 |
 | 在虚拟桌面验证视频和键鼠 | [隔离实验](docs/USAGE.md#运行第一个-rust-原型) | Docker 和 Chromium Headless Shell |
@@ -41,7 +42,7 @@ make verify
 
 ## 实现和边界
 
-- **桌面**支持 GNOME Wayland、Linux X11 和 Windows DXGI。各端发送的视频最大为 2560 × 1440，超出时等比缩小，较小画面保持原尺寸。本机显示设置不变。流畅模式调整 VP8 目标码率。切屏期间暂停输入。结束或过期后，旧租约不能继续发送输入。
+- **桌面**支持 GNOME Wayland、Linux X11 和 Windows DXGI。各端发送的视频最大为 2560 × 1440，超出时等比缩小，较小画面保持原尺寸。本机显示设置不变。可[选择视频码率并查看丢包和延迟](docs/USAGE.md#视频码率与链路统计)。切屏期间暂停输入。结束或过期后，旧租约不能继续发送输入。
 - **文件**由普通用户进程读写。设备间复制通过 SFTP 传输，目标端校验完成后才报告成功。同名文件须确认覆盖，同名目录拒绝合并。
 - **剪贴板**复用独立的 SyncClipboard 服务。浏览器按需访问授权内容。请勿上传真实历史、剪贴板或屏幕数据。
 - **网络**可展示双向探测结果。自动恢复另需管理员安装的守护模块和独立救援通道，默认开发检查不启动恢复任务。
@@ -56,6 +57,6 @@ make verify
 
 ## 历史与许可
 
-[升级前源码和文档](https://github.com/J-ChenX/screen_control/tree/37026c5c377acd2162fddc65584986e19d242f38)保留在原有提交历史中。当前没有稳定发布系列，历史实测的适用日期与环境见[使用指南](docs/USAGE.md)。
+[升级前源码和文档](https://github.com/J-ChenX/screen_control/tree/37026c5c377acd2162fddc65584986e19d242f38)保留在原有提交历史中。Next 采用 [0.x 开发期版本规则](docs/VERSIONING.md#版本号规则)，历史实测的适用日期与环境见[使用指南](docs/USAGE.md)。
 
 代码沿用 [MIT 许可证](LICENSE)。离线原型壁纸按 [CC BY-SA 4.0 署名与许可](web/prototype/assets/CREDITS.txt)单独提供。

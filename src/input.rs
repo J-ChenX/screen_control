@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+pub const VIDEO_RATES_MBPS: [u8; 3] = [10, 15, 20];
+
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub enum Input {
@@ -32,12 +34,24 @@ pub enum Input {
     },
     Quality {
         smooth: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mbps: Option<u8>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        automatic: bool,
     },
     Activity,
     ReleaseAll,
 }
 
 impl Input {
+    pub fn counts_as_activity(&self) -> bool {
+        match self {
+            Self::ReleaseAll => false,
+            Self::Quality { automatic, .. } => !automatic,
+            _ => true,
+        }
+    }
+
     pub fn valid(&self) -> bool {
         match self {
             Self::Key { key } => keycode(*key).is_some(),
@@ -56,7 +70,18 @@ impl Input {
                     .is_some_and(|key| key == "Decimal" || matches!(key.as_bytes(), [b'0'..=b'9']));
                 physical_keycode(code).is_some() && (num_lock.is_none() || (*down && keypad))
             }
-            Self::ReleaseAll | Self::Activity | Self::Quality { .. } => true,
+            Self::Quality {
+                smooth,
+                mbps,
+                automatic,
+            } => {
+                if *smooth {
+                    mbps.is_none() && !automatic
+                } else {
+                    mbps.is_none_or(|rate| VIDEO_RATES_MBPS.contains(&rate))
+                }
+            }
+            Self::ReleaseAll | Self::Activity => true,
         }
     }
 }
@@ -377,6 +402,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn network_feedback_does_not_renew_the_lease() {
+        for (json, active) in [
+            (r#"{"type":"quality","smooth":false,"mbps":20}"#, true),
+            (r#"{"type":"quality","smooth":true}"#, true),
+            (
+                r#"{"type":"quality","smooth":false,"automatic":true}"#,
+                false,
+            ),
+            (
+                r#"{"type":"quality","smooth":false,"mbps":10,"automatic":true}"#,
+                false,
+            ),
+            (r#"{"type":"releaseall"}"#, false),
+            (r#"{"type":"activity"}"#, true),
+        ] {
+            let event: Input = serde_json::from_str(json).unwrap();
+            assert!(event.valid());
+            assert_eq!(event.counts_as_activity(), active);
+        }
+    }
+
+    #[test]
     fn physical_keys_and_bounded_pointer_contract() {
         for (code, expected) in [
             ("KeyK", 37),
@@ -404,6 +451,11 @@ mod tests {
             r#"{"type":"button","button":2,"down":false,"x":799,"y":599}"#,
             r#"{"type":"releaseall"}"#,
             r#"{"type":"quality","smooth":true}"#,
+            r#"{"type":"quality","smooth":false}"#,
+            r#"{"type":"quality","smooth":false,"mbps":10}"#,
+            r#"{"type":"quality","smooth":false,"mbps":15}"#,
+            r#"{"type":"quality","smooth":false,"mbps":20}"#,
+            r#"{"type":"quality","smooth":false,"mbps":15,"automatic":true}"#,
             r#"{"type":"keyevent","code":"Numpad0","down":true,"numLock":false}"#,
             r#"{"type":"keyevent","code":"ShiftLeft","down":true}"#,
         ] {
@@ -418,6 +470,10 @@ mod tests {
             r#"{"type":"keyevent","code":"KeyA","down":true,"numLock":true}"#,
             r#"{"type":"keyevent","code":"Numpad0","down":false,"numLock":false}"#,
             r#"{"type":"scroll","dx":9,"dy":0}"#,
+            r#"{"type":"quality","smooth":true,"mbps":20}"#,
+            r#"{"type":"quality","smooth":true,"automatic":true}"#,
+            r#"{"type":"quality","smooth":false,"mbps":0}"#,
+            r#"{"type":"quality","smooth":false,"mbps":21}"#,
             r#"{"type":"scroll","dx":0,"dy":0}"#,
             r#"{"type":"button","button":5,"down":true,"x":0,"y":0}"#,
         ] {

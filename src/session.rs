@@ -30,13 +30,19 @@ pub struct OfferReply {
     pub stream: Option<Uuid>,
 }
 
+#[derive(Deserialize, Serialize)]
+pub struct VideoOffer {
+    sdp: String,
+    monitor: Option<String>,
+    #[serde(default, rename = "adaptiveVideo")]
+    adaptive_video: bool,
+    // Only the authenticated host sets the initial rate sent to the media worker.
+    #[serde(skip_deserializing, rename = "defaultVideoMbps")]
+    pub default_mbps: Option<u8>,
+}
+
 pub enum Request {
-    Offer(
-        String,
-        Option<String>,
-        IpAddr,
-        oneshot::Sender<Result<OfferReply, ()>>,
-    ),
+    Offer(VideoOffer, IpAddr, oneshot::Sender<Result<OfferReply, ()>>),
     Input(Input, Option<Uuid>, oneshot::Sender<Result<(), ()>>),
 }
 pub struct Lease {
@@ -158,18 +164,13 @@ impl Runtime {
         self.handle(rx).await;
     }
 
-    async fn negotiate(
-        &mut self,
-        sdp: String,
-        monitor: Option<&str>,
-        source: IpAddr,
-    ) -> MediaResult<MediaAnswer> {
+    async fn negotiate(&mut self, offer: VideoOffer, source: IpAddr) -> MediaResult<MediaAnswer> {
         #[cfg(windows)]
         let _ = source;
         let (script, args) = match self.backend {
             #[cfg(target_os = "linux")]
             Backend::Wayland(output) => {
-                let desktop = Desktop::open(output, monitor).await?;
+                let desktop = Desktop::open(output, offer.monitor.as_deref()).await?;
                 let mut args = vec![desktop.node.to_string()];
                 if desktop.virtual_output {
                     args.extend([desktop.size.0.to_string(), desktop.size.1.to_string()]);
@@ -207,7 +208,7 @@ impl Runtime {
 
         #[cfg(target_os = "linux")]
         if let Some(desktop) = &self.desktop {
-            let sdp = worker.exchange(&sdp).await?;
+            let sdp = worker.exchange(&offer).await?;
             self.seat = Some(desktop.open_seat().await?);
             return Ok(MediaAnswer {
                 sdp,
@@ -222,9 +223,7 @@ impl Runtime {
                 selected: desktop.selected.clone(),
             });
         }
-        worker
-            .exchange(&serde_json::json!({ "sdp": sdp, "monitor": monitor }))
-            .await
+        worker.exchange(&offer).await
     }
 
     async fn input(&mut self, event: Input) -> MediaResult<()> {
@@ -253,6 +252,7 @@ impl Runtime {
     }
 
     async fn handle(&mut self, rx: &mut mpsc::Receiver<Request>) {
+        let mut legacy_default = None;
         loop {
             let request = match &mut self.worker {
                 Some(worker) => tokio::select! {
@@ -266,10 +266,11 @@ impl Runtime {
                 return;
             };
             match request {
-                Request::Offer(sdp, monitor, source, reply) => {
+                Request::Offer(offer, source, reply) => {
                     let switching = self.worker.is_some();
                     if switching
-                        && !monitor
+                        && !offer
+                            .monitor
                             .as_ref()
                             .is_some_and(|id| self.monitor_ids.contains(id))
                     {
@@ -279,12 +280,13 @@ impl Runtime {
                     if switching && !self.close_media().await {
                         return;
                     }
-                    match timeout(
-                        Duration::from_secs(15),
-                        self.negotiate(sdp, monitor.as_deref(), source),
-                    )
-                    .await
-                    {
+                    // Older portal clients only send a smooth on/off toggle.
+                    legacy_default = if offer.adaptive_video {
+                        None
+                    } else {
+                        offer.default_mbps
+                    };
+                    match timeout(Duration::from_secs(15), self.negotiate(offer, source)).await {
                         Ok(Ok(media)) => {
                             self.monitor_ids =
                                 media.monitors.iter().map(|m| m.id.clone()).collect();
@@ -310,12 +312,21 @@ impl Runtime {
                         }
                     }
                 }
-                Request::Input(event, stream, reply) => {
+                Request::Input(mut event, stream, reply) => {
                     if self.worker.is_none() || stream != self.stream {
                         let _ = reply.send(Err(()));
                         continue;
                     }
-                    let active = !matches!(event, Input::ReleaseAll);
+                    // Network feedback isn't user interaction and must not extend a lease.
+                    if let Input::Quality {
+                        smooth: false,
+                        mbps,
+                        automatic: false,
+                    } = &mut event
+                    {
+                        *mbps = mbps.or(legacy_default);
+                    }
+                    let active = event.counts_as_activity();
                     if let Err(err) = self.input(event).await {
                         eprintln!("输入失败：{err}");
                         return;

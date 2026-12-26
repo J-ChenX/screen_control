@@ -48,7 +48,8 @@ class CIPlanTests(unittest.TestCase):
         self.assertTrue(plan["codeql"])
 
     def test_unknown_scope_and_shared_controls_select_all(self):
-        for paths in [None, ["unknown/build.cfg"], [".github/workflows/ci.yml"], ["ops/ci/plan.py"]]:
+        for paths in [None, ["unknown/build.cfg"], [".github/workflows/ci.yml"], ["ops/ci/plan.py"],
+                      ["ops/version.py"], ["Cargo.toml"]]:
             with self.subTest(paths=paths):
                 plan = MODULE.select("pull_request", paths)
                 self.assertTrue(all(plan[key] for key in MODULE.MODULES))

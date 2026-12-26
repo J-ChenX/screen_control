@@ -4,7 +4,7 @@ resolver = "3"
 
 [package]
 name = "screen-control-next"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 publish = false
 description = "Browser-based remote desktop agent for private Screen Control deployments"
@@ -16,6 +16,7 @@ axum = "0.8"
 futures-util = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "io-util", "time", "sync", "process", "signal"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 

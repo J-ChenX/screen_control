@@ -464,3 +464,67 @@
     padding: 20px 16px;
   }
 }
+
+/* Version snapshots live with each device, separate from the online indicator. */
+#check-versions {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--accent);
+  padding: 8px 14px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+#check-versions:hover:enabled {
+  border-color: var(--accent);
+}
+
+#version-report,
+.agent-build {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+#version-report {
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.agent-build {
+  margin-top: 4px;
+}
+
+.devices-panel summary {
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+}
+
+.devices-panel [data-warn="true"],
+.devices-panel [data-warn="true"] summary {
+  color: var(--warn-ink);
+}
+
+.devices-panel code {
+  display: block;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  user-select: all;
+}
+
+@media (max-width: 680px) {
+  #version-report { padding-inline: 16px; }
+
+  .row[data-local="true"]:has(.agent-build:not([hidden])) .actions {
+    display: none;
+  }
+
+  .row:has(.agent-build:not([hidden])) .device-glyph {
+    align-self: flex-start;
+  }
+}
